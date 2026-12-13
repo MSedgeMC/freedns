@@ -257,6 +257,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canEdit) {
                 );
             }
 
+            if ($newStatus === 'rejected') {
+                domain_reject_delete($id, 'admin:' . (string)$admin['username']);
+                flash('The record was rejected and deleted.', 'ok');
+                redirect('domains.php');
+            }
+
             flash('The record has been saved.' . ($recordsDirty ? ' The records were updated.' : ''), 'ok');
             redirect('edit.php?id=' . $id);
         }

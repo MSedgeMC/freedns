@@ -40,6 +40,237 @@ foreach ($domains as $domain) {
 
 $pendingVerification = trim((string)($user['verify_token'] ?? '')) !== '';
 
+$fdIsVc = function_exists('theme_active') && theme_active() === 'vc';
+
+if ($fdIsVc) {
+    /* The card dashboard from the vc.ci screenshots: greeting, three counters, the names, the account
+     * panel, then every other console page as one card of links. The flat list this page used to be is
+     * still there for the other skins, one branch below. */
+    $fdZhV   = function_exists('lang') && is_zh();
+    $fdMine  = $domains;
+    $fdRecs  = 0;
+    foreach ($fdMine as $fdD) { $fdRecs += (int)($fdD['record_count'] ?? 0); }
+    $fdQuota  = function_exists('quota_for_email') ? quota_for_email((string)$user['email']) : ['unlimited' => true, 'limit' => 0, 'used' => 0, 'bonus' => 0];
+    $fdLegacy = function_exists('user_policy_permanent') && user_policy_permanent($user);
+
+    page_header(t('account.console_heading'));
+    ?>
+<div class="vc-dashboard">
+  <div class="vc-page-head">
+    <div>
+      <h1><?= h($fdZhV ? '欢迎回来，' : 'Welcome back, ') . h((string)$user['username']) ?>.</h1>
+      <p class="sub"><?= h($fdZhV ? '这是你名下域名的情况。' : 'Here is what is happening with your names.') ?></p>
+    </div>
+    <a class="btn" href="<?= h(url('account/new-domain.php')) ?>"><?= h($fdZhV ? '+ 新域名' : '+ New domain') ?></a>
+  </div>
+
+  <?php if ($pendingVerification): ?>
+  <div class="msg info">
+    <?= t('account.email_unverified', h((string)$user['email'])) ?>
+  </div>
+  <?php endif; ?>
+
+  <div class="vc-stats">
+    <div class="vc-stat">
+      <span class="vc-stat-label"><?= h($fdZhV ? '域名' : 'Domains') ?></span>
+      <span class="vc-stat-value"><?= (int)$counts['all'] ?></span>
+      <span class="vc-stat-note"><?= h($fdZhV ? '生效 ' : '') . (int)$counts['active'] . h($fdZhV ? ' 个' : ' active') ?></span>
+    </div>
+    <div class="vc-stat">
+      <span class="vc-stat-label"><?= h($fdZhV ? '解析记录' : 'DNS records') ?></span>
+      <span class="vc-stat-value"><?= $fdRecs ?></span>
+      <span class="vc-stat-note"><?= h($fdZhV ? '合计' : 'in total') ?></span>
+    </div>
+    <div class="vc-stat">
+      <span class="vc-stat-label"><?= h($fdZhV ? '待生效的更改' : 'Pending changes') ?></span>
+      <span class="vc-stat-value"><?= (int)$counts['changes'] ?></span>
+      <span class="vc-stat-note"><?= h($fdZhV ? '等待发布' : 'waiting to publish') ?></span>
+    </div>
+  </div>
+
+  <?php if (!$fdLegacy): ?>
+  <div class="vc-card">
+    <div class="vc-card-body" style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
+      <div>
+        <?php if ($fdQuota['unlimited']): ?>
+          <strong><?= h($fdZhV ? '配额：永久无限' : 'Quota: permanently unlimited') ?></strong>
+          <p class="vc-note"><?= h($fdZhV ? '域名仍按 180 天续期，可在“我的域名”里续期。' : 'Names still renew every 180 days from "My domains".') ?></p>
+        <?php else: ?>
+          <strong><?= h($fdZhV ? '配额：' : 'Quota: ') ?><?= (int)$fdQuota['used'] ?> / <?= (int)$fdQuota['limit'] ?></strong>
+          <p class="vc-note"><?= h($fdZhV ? '绑定 GitHub + NodeLoc 并 Star 仓库，可升级为永久无限配额。' : 'Link GitHub + NodeLoc and star the repository to unlock a permanent unlimited quota.') ?></p>
+        <?php endif; ?>
+      </div>
+      <a class="btn btn-outline" href="<?= h(url('account/upgrade.php')) ?>"><?= h($fdZhV ? '永久配额' : 'Permanent quota') ?></a>
+    </div>
+  </div>
+  <?php endif; ?>
+
+  <div class="vc-card">
+    <div class="vc-card-head">
+      <h2><?= h($fdZhV ? '你的域名' : 'Your domains') ?></h2>
+      <?php if ((int)$counts['all'] > 5): ?>
+      <a class="btn btn-outline btn-sm" href="<?= h(url('account/domains.php')) ?>">
+        <?= h($fdZhV ? '查看更多（共 ' . (int)$counts['all'] . ' 个）' : 'View all (' . (int)$counts['all'] . ')') ?></a>
+      <?php else: ?>
+      <span class="small"><?= (int)$counts['all'] ?> <?= h($fdZhV ? '个' : 'name(s)') ?></span>
+      <?php endif; ?>
+    </div>
+    <?php if ($fdMine === []): ?>
+    <div class="vc-card-body">
+      <div class="vc-empty">
+        <strong><?= h($fdZhV ? '还没有域名' : 'No domains yet') ?></strong>
+        <p><?= h($fdZhV ? '选一个后缀，填个名字，几秒钟就能用。' : 'Pick a suffix, choose a name, and it is live in seconds.') ?></p>
+        <p><a class="btn btn-sm" href="<?= h(url('account/new-domain.php')) ?>"><?= h($fdZhV ? '领一个' : 'Get one') ?></a></p>
+      </div>
+    </div>
+    <?php else: ?>
+    <table>
+      <tr>
+        <th><?= h($fdZhV ? '域名' : 'Domain') ?></th>
+        <th><?= h($fdZhV ? '状态' : 'Status') ?></th>
+        <th><?= h($fdZhV ? '记录' : 'Records') ?></th>
+        <th><?= h($fdZhV ? '更改' : 'Changes') ?></th>
+        <th><?= h($fdZhV ? '续期' : 'Renews') ?></th>
+        <th></th>
+      </tr>
+      <?php foreach (array_slice($fdMine, 0, 5) as $fdD): ?>
+      <?php $fdSt = (string)$fdD['status']; ?>
+      <?php $fdRenewGate = domain_renewal_gate($fdD); ?>
+      <tr>
+        <td><strong><?= h((string)$fdD['name']) ?></strong></td>
+        <td>
+          <span class="vc-pill <?= $fdSt === 'active' ? 'vc-pill-ok' : ($fdSt === 'pending' ? 'vc-pill-warn' : ($fdSt === 'rejected' ? 'vc-pill-err' : 'vc-pill-muted')) ?>">
+            <?= h(status_text($fdSt)) ?>
+          </span>
+        </td>
+        <td><?= (int)$fdD['record_count'] ?></td>
+        <td><?= (int)$fdD['change_count'] > 0 ? '<span class="vc-pill vc-pill-warn">' . (int)$fdD['change_count'] . '</span>' : '<span class="vc-pill vc-pill-muted">0</span>' ?></td>
+        <td class="small">
+          <?= h(function_exists('renewal_state_text') ? renewal_state_text($fdD, $fdZhV) : '') ?>
+          <?php if (in_array($fdSt, ['active', 'suspended'], true)): ?>
+          <form method="post" action="<?= h(url('account/domains.php')) ?>" style="display:inline;margin-left:4px">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="renew">
+            <input type="hidden" name="id" value="<?= (int)$fdD['id'] ?>">
+            <button class="btn btn-outline btn-sm" type="submit"><?= h($fdZhV ? '续期' : 'Renew') ?></button>
+          </form>
+          <?php if ($fdRenewGate['ok'] === false && $fdRenewGate['reason'] === 'cooldown'): ?>
+            <div class="small"><?= h($fdZhV ? '下次可续期：' : 'Next possible: ') ?><?= h((string)$fdRenewGate['next_at']) ?></div>
+          <?php endif; ?>
+          <?php endif; ?>
+        </td>
+        <td class="actions">
+          <a class="btn btn-outline btn-sm" href="<?= h(url('account/manage.php?id=' . (int)$fdD['id'])) ?>"><?= h($fdZhV ? '管理' : 'Manage') ?></a>
+        </td>
+      </tr>
+      <?php endforeach; ?>
+    </table>
+    <?php endif; ?>
+  </div>
+
+  <div class="vc-card">
+    <div class="vc-card-head">
+      <h2><?= h($fdZhV ? '最近动态' : 'Recent activity') ?></h2>
+      <span class="small"><?= h($fdZhV ? '你自己的记录' : 'your own records') ?></span>
+    </div>
+    <?php
+    /* Everything shown here is read back from this account's own rows - the sign-in time, the names and
+     * when they were registered - so nothing new has to be recorded and nothing about other accounts can
+     * leak into the list. */
+    $fdEvents = [];
+    if ((string)($user['last_login_at'] ?? '') !== '') {
+        $fdEvents[] = [
+            $fdZhV ? '登录' : 'Signed in',
+            (string)$user['last_login_at'],
+            '',
+        ];
+    }
+    foreach ($fdMine as $fdD) {
+        $fdEvents[] = [
+            ($fdZhV ? '注册了 ' : 'Registered ') . (string)$fdD['name'],
+            (string)($fdD['created_at'] ?? ''),
+            (string)$fdD['status'] === 'active'
+                ? '<span class="vc-pill vc-pill-ok">' . h($fdZhV ? '生效' : 'Active') . '</span>'
+                : '<span class="vc-pill vc-pill-muted">' . h(status_text((string)$fdD['status'])) . '</span>',
+        ];
+        if ((int)$fdD['change_count'] > 0) {
+            $fdEvents[] = [
+                ($fdZhV ? '提交了 ' : 'Queued changes on ') . (string)$fdD['name'],
+                (string)($fdD['updated_at'] ?? ''),
+                '<span class="vc-pill vc-pill-warn">' . (int)$fdD['change_count'] . '</span>',
+            ];
+        }
+    }
+    usort($fdEvents, static fn(array $a, array $b): int => strcmp((string)$b[1], (string)$a[1]));
+    $fdEvents = array_slice($fdEvents, 0, 6);
+    ?>
+    <?php if ($fdEvents === []): ?>
+    <div class="vc-card-body">
+      <div class="vc-empty">
+        <strong><?= h($fdZhV ? '还没有动态' : 'Nothing yet') ?></strong>
+        <p><?= h($fdZhV ? '注册第一个域名之后，这里会出现记录。' : 'Register a name and it will show up here.') ?></p>
+      </div>
+    </div>
+    <?php else: ?>
+    <ul class="vc-feed">
+      <?php foreach ($fdEvents as [$fdText, $fdWhen, $fdBadge]): ?>
+      <li>
+        <span class="vc-feed-dot"></span>
+        <span class="vc-feed-text"><?= h($fdText) ?></span>
+        <span class="vc-feed-when"><?= h($fdWhen !== '' ? format_date($fdWhen) : '') ?></span>
+        <span class="vc-feed-badge"><?= $fdBadge ?></span>
+      </li>
+      <?php endforeach; ?>
+    </ul>
+    <?php endif; ?>
+  </div>
+
+  <div class="vc-two">
+    <div class="vc-card">
+      <div class="vc-card-head"><h2><?= h($fdZhV ? '账户' : 'Account') ?></h2></div>
+      <dl class="vc-kv">
+        <div><span><?= h(t('account.username')) ?></span><span><?= h((string)$user['username']) ?></span></div>
+        <div><span><?= h(t('account.email')) ?></span><span><?= h((string)$user['email']) ?></span></div>
+        <div>
+          <span><?= h($fdZhV ? '验证' : 'Verification') ?></span>
+          <span>
+            <?php if ($pendingVerification): ?>
+              <span class="vc-pill vc-pill-warn"><?= h($fdZhV ? '待验证' : 'Pending') ?></span>
+            <?php else: ?>
+              <span class="vc-pill vc-pill-ok"><?= h($fdZhV ? '已验证' : 'Verified') ?></span>
+            <?php endif; ?>
+          </span>
+        </div>
+        <div><span><?= h(t('account.member_since')) ?></span><span><?= h(format_date((string)$user['created_at'])) ?></span></div>
+        <div><span><?= h(t('account.last_login')) ?></span><span><?= h(format_date((string)$user['last_login_at'])) ?></span></div>
+      </dl>
+    </div>
+
+    <div class="vc-card">
+      <div class="vc-card-head"><h2><?= h($fdZhV ? '常用入口' : 'Quick actions') ?></h2></div>
+      <div class="vc-card-body vc-links">
+        <a href="<?= h(url('account/profile.php')) ?>"><?= h($fdZhV ? '账号资料' : 'Profile') ?></a>
+        <a href="<?= h(url('account/password.php')) ?>"><?= h(user_has_password($user) ? ($fdZhV ? '更改密码' : 'Change password') : ($fdZhV ? '设置密码' : 'Set password')) ?></a>
+        <a href="<?= h(url('account/security.php')) ?>"><?= h($fdZhV ? '两步验证' : 'Two-factor') ?></a>
+        <a href="<?= h(url('account/api.php')) ?>"><?= h($fdZhV ? 'API 密钥' : 'API tokens') ?></a>
+        <a href="<?= h(url('account/nameservers.php')) ?>"><?= h($fdZhV ? '名称服务器' : 'Name servers') ?></a>
+        <a href="<?= h(url('account/connections.php')) ?>"><?= h($fdZhV ? '关联账户' : 'Linked accounts') ?></a>
+        <a href="<?= h(url('account/apps.php')) ?>"><?= h($fdZhV ? '开放平台' : 'Open platform') ?></a>
+        <a href="<?= h(url('account/ddns.php')) ?>"><?= h(t('ddns.heading')) ?></a>
+        <a href="<?= h(url('account/transfers.php')) ?>"><?= h(t('transfer.heading')) ?></a>
+        <a href="<?= h(url('account/theme.php')) ?>"><?= h($fdZhV ? '界面' : 'Interface') ?></a>
+        <a href="<?= h(url('chat.php')) ?>"><?= h(t('chat.heading')) ?></a>
+        <a href="<?= h(url('account/export.php')) ?>"><?= h(t('account.export_heading')) ?></a>
+        <a href="<?= h(url('account/logout.php')) ?>"><?= h(t('nav.signout')) ?></a>
+      </div>
+    </div>
+  </div>
+</div>
+<?php
+    page_footer();
+    exit;
+}
+
 page_header(t('account.console_heading'));
 ?>
 <?php $fdZhC = function_exists('lang') && is_zh(); ?>
@@ -50,6 +281,7 @@ page_header(t('account.console_heading'));
   &middot; <a href="<?= h(url('account/profile.php')) ?>"><?= h($fdZhC ? '个人信息' : 'Profile') ?></a>
   &middot; <a href="<?= h(url('account/apps.php')) ?>"><?= h($fdZhC ? '开放平台绑定' : 'App bindings') ?></a>
   &middot; <a href="<?= h(url('account/api.php')) ?>"><?= h($fdZhC ? 'API 设置' : 'API settings') ?></a>
+&middot; <a href="<?= h(url('account/connections.php')) ?>"><?= h($fdZhC ? '关联账户' : 'Linked accounts') ?></a>
   &middot; <a href="<?= h(url('account/nameservers.php')) ?>"><?= h($fdZhC ? '名称服务器' : 'Name servers') ?></a>
 </p>
 <?php if ($statusCount !== []): ?>
@@ -120,7 +352,7 @@ page_header(t('account.console_heading'));
 
 <h3><?= h(t('account.what_now')) ?></h3>
 <ul>
-  <li><?= t('account.link_new', '<a href="' . h(url('request.php?email=' . rawurlencode((string)$user['email'])))
+  <li><?= t('account.link_new', '<a href="' . h(url('account/new-domain.php'))
       . '">' . h(t('nav.request')) . '</a>') ?></li>
   <li><?= t('account.link_profile', '<a href="' . h(url('account/profile.php')) . '">'
       . h(t('account.profile_heading')) . '</a>') ?></li>
@@ -192,6 +424,33 @@ $fdUiName = function_exists('theme_label') ? theme_label($fdUiNow) : $fdUiNow;
 <h2><?= h($fdZh ? '界面' : 'Interface') ?></h2>
 <p><?= $fdZh ? '你正在使用：' : 'You are using: ' ?><strong><?= h($fdUiName) ?></strong></p>
 <p><a href="<?= h(url('account/theme.php')) ?>"><?= h($fdZh ? '切换界面（旧版 / 2.0）' : 'Switch interface (classic / 2.0)') ?></a></p>
+
+<h2><?= h($fdZh ? '关联账户' : 'Linked accounts') ?></h2>
+<?php
+$fdConn = db_one('SELECT github_login, github_id, nodeloc_id, nodeloc_email FROM users WHERE id = ?', [(int)current_user()['id']]) ?? [];
+$fdGhOn = trim((string)($fdConn['github_id'] ?? '')) !== '';
+$fdNlOn = trim((string)($fdConn['nodeloc_id'] ?? '')) !== '';
+?>
+<p><?= h($fdZh
+    ? '把 GitHub 或 NodeLoc 账户绑定到这里，下次就能一键登录，不用再输密码。'
+    : 'Link a GitHub or NodeLoc account to sign in with one click instead of typing a password.') ?></p>
+<p class="small">
+  GitHub：
+  <?php if ($fdGhOn): ?>
+    <span class="ok"><?= h($fdZh ? '已绑定' : 'linked') ?></span>
+    <code><?= h((string)($fdConn['github_login'] ?? '')) ?></code>
+  <?php else: ?>
+    <?= h($fdZh ? '未绑定' : 'not linked') ?>
+  <?php endif; ?>
+  &middot; NodeLoc：
+  <?php if ($fdNlOn): ?>
+    <span class="ok"><?= h($fdZh ? '已绑定' : 'linked') ?></span>
+    <code><?= h((string)($fdConn['nodeloc_email'] ?? '')) ?></code>
+  <?php else: ?>
+    <?= h($fdZh ? '未绑定' : 'not linked') ?>
+  <?php endif; ?>
+</p>
+<p><a href="<?= h(url('account/connections.php')) ?>"><?= h($fdZh ? '管理关联账户（绑定 / 解绑）' : 'Manage linked accounts (link / unlink)') ?></a></p>
 
 <h2><?= h($fdZh ? '开放平台' : 'Open platform') ?></h2>
 <p><?= h($fdZh

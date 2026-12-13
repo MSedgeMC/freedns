@@ -138,6 +138,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string)($_POST['action'] ?? '') ==
             }
             db_query("UPDATE domains SET status = 'suspended', registrant_email = NULL, updated_at = NOW()
                       WHERE id = ?", [(int)$domain['id']]);
+            if (function_exists('suspend_domain_clear_records')) {
+                suspend_domain_clear_records((int)$domain['id'], 'account closed', 'account-close');
+            }
         }
 
         foreach (['market_listings' => 'user_id', 'shop_promos' => 'user_id', 'api_tokens' => 'user_id',

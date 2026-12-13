@@ -1446,4 +1446,17 @@ return [
         . '(boleh dijalankan dari halaman semakan kendiri).',
     'notify.scope'     => 'Tetapan ini hanya terpakai pada alamat e-mel akaun ini. Ia tidak menjejaskan e-mel kepada '
         . '「orang tanpa akaun」 (pemohon, tetamu).',
+    'change.updated_live'   => 'Rekod disimpan dan berkuat kuasa serta-merta.',
+    'manage.submitted_title' => 'Rekod disimpan dan sudah berkuat kuasa.',    'manage.active_notice'  => 'Menghantar borang menggantikan keseluruhan set rekod: disimpan dan diterbitkan serta-merta. Tiada semakan.',
+    'manage.hint_review'    => 'Perubahan berkuat kuasa serta-merta - tiada semakan.',
+    'manage.note_label'     => 'Nota (pilihan)',
+    'manage.submit'         => 'Simpan rekod',
+    'manage.can_2'          => 'ubah rekod domain aktif (serta-merta);',
+    'manage.queued_notice'  => 'Anda menghantar perubahan pada %s. Borang di bawah bermula daripadanya.',
+    'manage.pending_notice' => 'Domain ini belum aktif, jadi tiada yang diterbitkan. Perubahan disimpan serta-merta.',
+    'status.change_title'   => 'Perubahan rekod',
+    'status.change_text'    => 'Perubahan rekod dihantar pada %s.',    'val.dup_race'         => 'Domain %s telah diambil orang lain sejurus sebelum permintaan anda. Sila cuba nama lain.',
+    'val.request_failed'   => 'Permintaan tidak dapat disimpan. Sila cuba lagi sebentar.',
+    'val.publish_failed'   => 'Domain %s tidak dapat diterbitkan - penyedia menolaknya, jadi permintaan ini tidak diterima. Sila pilih nama lain atau hubungi kami.',
+    'val.name_forbidden'   => 'Awalan "%s" dikhaskan oleh penyedia domain dan tidak boleh didaftarkan. Sila pilih nama lain.',
 ];

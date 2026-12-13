@@ -193,6 +193,7 @@ $extraColumns = [
 $columnFixes = [
     'zones.title_zh'                  => 'ALTER TABLE zones ADD COLUMN title_zh VARCHAR(190) DEFAULT NULL AFTER title;',
     'zones.description_zh'            => 'ALTER TABLE zones ADD COLUMN description_zh TEXT AFTER description;',
+    'zones.third_party'               => 'ALTER TABLE zones ADD COLUMN third_party TINYINT(1) NOT NULL DEFAULT 0 AFTER cf_zone_id;',
     'domains.language'                => "ALTER TABLE domains ADD COLUMN language VARCHAR(5) NOT NULL DEFAULT 'en' AFTER zone;",
     'domains.reserved'                => 'ALTER TABLE domains ADD COLUMN reserved TINYINT(1) NOT NULL DEFAULT 0 AFTER language;',
     'domains.proxied'                 => 'ALTER TABLE domains ADD COLUMN proxied TINYINT(1) NOT NULL DEFAULT 0 AFTER reserved;',

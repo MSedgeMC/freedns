@@ -158,7 +158,9 @@ if ($ready) {
 
 page_header($zh ? '域名赠与' : 'Give a name away');
 ?>
+<?php if (!(function_exists('theme_active') && theme_active() === 'vc')): ?>
 <h1><?= h($zh ? '域名赠与' : 'Give a name away') ?></h1>
+<?php endif; ?>
 <hr>
 
 <?php if (!$ready): ?>

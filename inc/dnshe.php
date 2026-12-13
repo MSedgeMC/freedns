@@ -1,6 +1,13 @@
 <?php
 declare(strict_types=1);
 
+if (!function_exists('t_action')) {
+    function t_action(string $zh, string $en): string
+    {
+        return function_exists('is_zh') && is_zh() ? $zh : $en;
+    }
+}
+
 /**
  * freedns.my - publishing through DNSHE (api005.dnshe.com).
  *
@@ -211,17 +218,6 @@ function dnshe_request(string $endpoint, string $action, array $params = [], str
     $data = json_decode((string)$raw, true);
     if (!is_array($data)) {
         if ((int)$response['status'] === 403) {
-        if (strtoupper((string)($params['name'] ?? '')) === '@'
-            || !array_key_exists('name', $params)
-            || trim((string)($params['name'] ?? '')) === '') {
-            $response['error'] = 'DNSHE refuses apex records over its API: "@" (and an empty name) is
-                answered with an HTML 403 page, while a relative label like "www" works. Measured on
-                2026-11-22. Records for the name itself therefore cannot be published through DNSHE.
-                Use a provider that accepts "@" (Cloudflare or Spaceship) for such suffixes, or add
-                the record by hand in the DNSHE dashboard.';
-
-            return $response;
-        }
             $response['error'] = 'DNSHE refused the request at its gateway (HTTP 403, HTML page instead of JSON). That is almost always a wrong API key/secret for this suffix, or a key that belongs to another account.';
 
             return $response;
@@ -274,8 +270,9 @@ function dnshe_find_subdomain(string $zoneName, string $label): ?array
     }
 
     foreach ((array)($response['data']['subdomains'] ?? []) as $row) {
+        $rowZone = (string)($row['rootdomain'] ?? $row['domain'] ?? '');
         if (strcasecmp((string)($row['subdomain'] ?? ''), $label) === 0
-            && strcasecmp((string)($row['domain'] ?? ''), $zoneName) === 0) {
+            && strcasecmp($rowZone, $zoneName) === 0) {
             return $row;
         }
     }
@@ -341,203 +338,160 @@ function dnshe_records_of_subdomain(int $subdomainId, string $zoneName, string $
 function dnshe_sync_domain(int $domainId, string $name, string $zoneName, array $records, bool $proxied): array
 {
     $result = ['ok' => false, 'error' => '', 'created' => 0, 'updated' => 0, 'deleted' => 0, 'rows' => [], 'log' => []];
-    $log    = [];
+    $log = [];
 
     if (!dnshe_enabled()) {
-        $result['error'] = 'Publishing through DNSHE is switched off (DNS page).';
-
-        return $result;
+        return ['ok' => false, 'error' => 'Publishing through DNSHE is switched off (DNS page).', 'created' => 0, 'updated' => 0, 'deleted' => 0, 'rows' => [], 'log' => $log];
     }
     if (dnshe_zone_key($zoneName) === '' || dnshe_zone_secret($zoneName) === '') {
-        $result['error'] = 'No DNSHE API key and secret are stored for ' . $zoneName . ' (DNS page).';
-
-        return $result;
+        return ['ok' => false, 'error' => 'No DNSHE API key and secret are stored for ' . $zoneName . ' (DNS page).', 'created' => 0, 'updated' => 0, 'deleted' => 0, 'rows' => [], 'log' => $log];
     }
     if (!cf_mapping_ready()) {
-        $result['error'] = 'The dns_records table does not exist yet - import upgrade-cloudflare.sql.';
-
-        return $result;
+        return ['ok' => false, 'error' => 'The dns_records table does not exist yet - import upgrade-cloudflare.sql.', 'created' => 0, 'updated' => 0, 'deleted' => 0, 'rows' => [], 'log' => $log];
     }
 
     $label = dnshe_label($name, $zoneName);
     if ($label === '') {
-        $result['error'] = 'The name ' . $name . ' is the suffix itself; DNSHE needs a subdomain.';
-
-        return $result;
+        return ['ok' => false, 'error' => 'The name ' . $name . ' is the suffix itself; DNSHE needs a subdomain.', 'created' => 0, 'updated' => 0, 'deleted' => 0, 'rows' => [], 'log' => $log];
     }
 
     $domainRow = db_one('SELECT * FROM domains WHERE id = ?', [$domainId]);
-    $ref  = (int)($domainRow['provider_ref'] ?? 0);
+    if ($domainRow === null) {
+        return ['ok' => false, 'error' => 'Unknown domain.', 'created' => 0, 'updated' => 0, 'deleted' => 0, 'rows' => [], 'log' => $log];
+    }
+    $ref = (int)($domainRow['provider_ref'] ?? 0);
     $owned = (int)($domainRow['provider_owned'] ?? 0) === 1;
 
-    // 1. the subdomain itself: reuse the remembered id, otherwise look it up, otherwise register it
     if ($ref <= 0) {
         $found = dnshe_find_subdomain($zoneName, $label);
         if ($found !== null) {
-            $ref   = (int)($found['id'] ?? 0);
+            $ref = (int)($found['id'] ?? 0);
             $owned = false;
             $log[] = 'subdomain ' . $label . '.' . $zoneName . ' already exists (id ' . $ref . ')';
         } else {
             $registered = dnshe_register_subdomain($zoneName, $label);
             $log[] = 'register ' . $label . '.' . $zoneName . ': ' . ($registered['ok'] ? 'ok' : $registered['error']);
             if (!$registered['ok']) {
-                $result['error'] = $registered['error'];
-                $result['log']   = $log;
-
-                return $result;
+                return ['ok' => false, 'error' => $registered['error'], 'created' => 0, 'updated' => 0, 'deleted' => 0, 'rows' => [], 'log' => $log];
             }
-            $ref   = $registered['id'];
+            $ref = (int)$registered['id'];
             $owned = true;
         }
-
-        db_query('UPDATE domains SET provider_ref = ?, provider_owned = ? WHERE id = ?',
-            [(string)$ref, $owned ? 1 : 0, $domainId]);
+        db_query('UPDATE domains SET provider_ref = ?, provider_owned = ? WHERE id = ?', [(string)$ref, $owned ? 1 : 0, $domainId]);
     }
-
     if ($ref <= 0) {
-        $result['error'] = 'No DNSHE subdomain could be determined for ' . $name . '.';
-        $result['log']   = $log;
-
-        return $result;
+        return ['ok' => false, 'error' => 'No DNSHE subdomain could be determined for ' . $name . '.', 'created' => 0, 'updated' => 0, 'deleted' => 0, 'rows' => [], 'log' => $log];
     }
 
-    // 2. what is already there, and what the registry remembers pushing
+    // ---- what the registry wants, keyed by apex/@ or relative name ----
+    $want = [];
+    $keep = [];
+    $ttl  = max(60, (int)setting('default_ttl', '3600'));
+    foreach ($records as $record) {
+        $sub   = trim((string)($record['sub'] ?? ''));
+        $type  = strtoupper((string)($record['type'] ?? ''));
+        $value = (string)($record['value'] ?? '');
+        if ($type === '' || $value === '') {
+            continue;
+        }
+        $key = strtolower($sub === '' ? '@' : $sub) . '|' . $type . '|' . $value;
+        if (isset($keep[$key])) {
+            continue;
+        }
+        $keep[$key] = true;
+        $want[] = [
+            'sub' => $sub, 'type' => $type, 'value' => $value,
+            'ttl' => isset($record['ttl']) ? max(60, min(86400, (int)$record['ttl'])) : $ttl,
+        ];
+    }
+
+    // ---- what DNSHE actually has right now (use the real remote ids, not the stale mapping ids) ----
     $current = dnshe_records_of_subdomain($ref, $zoneName, $label);
-    $log[]   = 'list records: ' . ($current['ok'] ? count($current['records']) . ' found' : $current['error']);
+    $log[] = 'list records: ' . ($current['ok'] ? count($current['records']) . ' found' : $current['error']);
     if (!$current['ok']) {
-        $result['error'] = $current['error'];
-        $result['log']   = $log;
-
-        return $result;
+        return ['ok' => false, 'error' => $current['error'], 'created' => 0, 'updated' => 0, 'deleted' => 0, 'rows' => [], 'log' => $log];
     }
 
+    // Remove records that are no longer wanted first. This also clears an old apex CNAME that would
+    // otherwise make every create for the same name fail with HTTP 403.
+    foreach ($current['records'] as $remote) {
+        $rName  = trim((string)($remote['name'] ?? ''));
+        $rKeyName = strtolower($rName === '' ? '@' : $rName);
+        $rType  = strtoupper((string)($remote['type'] ?? ''));
+        $rValue = (string)($remote['content'] ?? '');
+        $rKey   = $rKeyName . '|' . $rType . '|' . $rValue;
+        if (isset($keep[$rKey])) {
+            continue;
+        }
+        $remoteId = (int)($remote['id'] ?? 0);
+        if ($remoteId <= 0) {
+            continue;
+        }
+        $answer = dnshe_request('dns_records', 'delete', ['id' => $remoteId], 'POST', $zoneName);
+        $log[] = 'delete ' . $rName . ' ' . $rType . ' ' . $rValue . ': ' . ($answer['ok'] ? 'ok' : (string)($answer['error'] ?? 'failed'));
+        if (!$answer['ok'] && (int)($answer['status'] ?? 0) !== 404) {
+            return ['ok' => false, 'error' => 'Removing the old record ' . $rValue . ' failed: ' . (string)($answer['error'] ?? 'unknown'), 'created' => 0, 'updated' => 0, 'deleted' => (int)$result['deleted'], 'rows' => [], 'log' => $log];
+        }
+        $result['deleted']++;
+        usleep(120000);
+    }
+
+    // Re-read after the deletes so creates do not race the provider's state.
+    $current = dnshe_records_of_subdomain($ref, $zoneName, $label);
+    if (!$current['ok']) {
+        return ['ok' => false, 'error' => $current['error'], 'created' => 0, 'updated' => 0, 'deleted' => (int)$result['deleted'], 'rows' => [], 'log' => $log];
+    }
     $byKey = [];
     foreach ($current['records'] as $row) {
-        $byKey[$row['name'] . '|' . $row['type'] . '|' . $row['content']] = $row;
+        $rowName = strtolower(trim((string)($row['name'] ?? '')));
+        $byKey[($rowName === '' ? '@' : $rowName) . '|' . strtoupper((string)($row['type'] ?? '')) . '|'
+            . (string)($row['content'] ?? '')] = $row;
     }
 
-    $mapped = [];
-    foreach (cf_mapped_records($domainId) as $row) {
-        if ((string)$row['provider'] === 'dnshe') {
-            $mapped[(string)$row['remote_id']] = $row;
-        }
-    }
+    $rows = [];
+    foreach ($want as $item) {
+        $sub   = (string)$item['sub'];
+        $type  = (string)$item['type'];
+        $value = (string)$item['value'];
+        $nameKey = strtolower($sub === '' ? '@' : $sub);
+        $key = $nameKey . '|' . $type . '|' . $value;
+        $fqdn = $sub === '' ? $name : $sub . '.' . $name;
 
-    $ttl   = max(60, (int)setting('default_ttl', '3600'));
-    $rows  = [];
-    $keep  = [];
-
-    foreach ($records as $record) {
-        $sub   = trim((string)$record['sub']);
-        $type  = strtoupper((string)$record['type']);
-        $value = (string)$record['value'];
-        $fqdn  = $sub === '' ? $name : $sub . '.' . $name;
-        // DNSHE refuses a full domain here: "@" means the subdomain itself, anything else is relative.
-    // DNSHE answers 403 (an HTML error page, not JSON) when the name is "@". Measured against the
-    // live API: name:"@" -> 403, name omitted -> 403, name:"t1" -> 200, full domain -> 200.
-    // So the apex goes out as the full domain and only sub-labels stay relative.
-    $recordName = $sub === '' ? '@' : $sub;
-    // Measured 2026-11-22: name is relative to the ROOT domain. For testforfreedns.us.ci,
-    // name="testforfreedns" created the apex record (200), name="testforfreedns.www" is its www.
-    // "@", empty, missing and the full FQDN are all refused (403 / 400). The "@" form stays in
-    // 
-    $sendName = $sub === '' ? $label : $label . '.' . $sub;
-
-        $payload = [
-            'subdomain_id' => $ref,
-            'type'         => $type,
-            'name'         => $sendName,
-            'content'      => $value,
-            'ttl'          => isset($record['ttl']) ? max(60, min(86400, (int)$record['ttl'])) : $ttl,
-        ];
-
-        $key = strtolower($recordName) . '|' . $type . '|' . $value;
-        $keep[$key] = true;
-
-        $existing = $byKey[$key] ?? null;
-        if ($existing !== null) {
-            $remoteId = (string)$existing['id'];
-            // Measured 2026-11-22: dns_records/update answers 403 (an HTML gateway page) even with a
-            // correct key and the same name that create accepts happily. delete + create is the pair
-            // that works, so the update path is implemented that way instead.
-            $gone = dnshe_request('dns_records', 'delete', [
-                'id' => (int)$existing['id'],
-            ], 'POST', $zoneName);
-            $log[] = 'replace ' . $fqdn . ' ' . $type . ': delete ' . ($gone['ok'] ? 'ok' : $gone['error']);
-
-            $answer = dnshe_request('dns_records', 'create', $payload, 'POST', $zoneName);
-            $log[]  = 'replace ' . $fqdn . ' ' . $type . ': create ' . ($answer['ok'] ? 'ok' : $answer['error']);
-            if (!$answer['ok']) {
-                $result['error'] = 'Replacing ' . $fqdn . ' (' . $type . ') failed: ' . $answer['error'];
-                $result['log']   = $log;
-
-                return $result;
-            }
+        if (isset($byKey[$key])) {
             $rows[] = [
-                'provider'  => 'dnshe',
-                'remote_id' => $remoteId,
-                'fqdn'      => $fqdn,
-                'sub'       => $sub,
-                'type'      => $type,
-                'value'     => $value,
-                'proxied'   => 0,
+                'provider' => 'dnshe', 'remote_id' => (string)($byKey[$key]['id'] ?? ''),
+                'fqdn' => $fqdn, 'sub' => $sub, 'type' => $type, 'value' => $value, 'proxied' => 0,
             ];
             continue;
         }
 
-        $answer = dnshe_request('dns_records', 'create', $payload, 'POST', $zoneName);
-        $log[]  = 'create ' . $fqdn . ' ' . $type . ': ' . ($answer['ok'] ? 'ok' : $answer['error']);
+        $sendName = $sub === '' ? '@' : $sub;
+        $answer = dnshe_request('dns_records', 'create', [
+            'subdomain_id' => $ref,
+            'type'         => $type,
+            'name'         => $sendName,
+            'content'      => $value,
+            'ttl'          => (int)$item['ttl'],
+        ], 'POST', $zoneName);
+        $log[] = 'create ' . $fqdn . ' ' . $type . ': ' . ($answer['ok'] ? 'ok' : (string)($answer['error'] ?? 'failed'));
         if (!$answer['ok']) {
-            $result['error'] = 'Creating ' . $fqdn . ' (' . $type . ') failed: ' . $answer['error'];
-            $result['log']   = $log;
-
-            return $result;
+            return ['ok' => false, 'error' => 'Creating ' . $fqdn . ' (' . $type . ') failed: ' . (string)($answer['error'] ?? 'unknown'), 'created' => (int)$result['created'], 'updated' => 0, 'deleted' => (int)$result['deleted'], 'rows' => [], 'log' => $log];
         }
-
         $remoteId = (string)($answer['data']['id'] ?? '');
         if ($remoteId === '' || $remoteId === '0') {
-            $result['error'] = 'DNSHE accepted ' . $fqdn . ' without returning an id.';
-            $result['log']   = $log;
-
-            return $result;
+            return ['ok' => false, 'error' => 'DNSHE accepted ' . $fqdn . ' without returning an id.', 'created' => (int)$result['created'], 'updated' => 0, 'deleted' => (int)$result['deleted'], 'rows' => [], 'log' => $log];
         }
-
         $result['created']++;
         $rows[] = [
-            'provider'  => 'dnshe',
-            'remote_id' => $remoteId,
-            'fqdn'      => $fqdn,
-            'sub'       => $sub,
-            'type'      => $type,
-            'value'     => $value,
-            'proxied'   => 0,
+            'provider' => 'dnshe', 'remote_id' => $remoteId,
+            'fqdn' => $fqdn, 'sub' => $sub, 'type' => $type, 'value' => $value, 'proxied' => 0,
         ];
+        usleep(120000);
     }
 
-    // 3. delete only the records the registry pushed which are no longer wanted
-    foreach ($mapped as $remoteId => $row) {
-        $mappedSub = trim((string)$row['sub']);
-        $key       = strtolower($mappedSub === '' ? '@' : $mappedSub) . '|'
-            . strtoupper((string)$row['type']) . '|' . (string)$row['value'];
-        if (isset($keep[$key])) {
-            continue;
-        }
-
-        $answer = dnshe_request('dns_records', 'delete', ['id' => (int)$remoteId], 'POST', $zoneName);
-        $log[]  = 'delete ' . (string)$row['type'] . ' ' . (string)$row['value'] . ': '
-            . ($answer['ok'] ? 'ok' : $answer['error']);
-        if (!$answer['ok'] && (int)$answer['status'] !== 404) {
-            $result['error'] = 'Removing the old record ' . (string)$row['value'] . ' failed: ' . $answer['error'];
-            $result['log']   = $log;
-
-            return $result;
-        }
-        $result['deleted']++;
-    }
-
-    $result['ok']   = true;
+    $result['ok'] = true;
     $result['rows'] = $rows;
-    $result['log']  = $log;
+    $result['log'] = $log;
 
     return $result;
 }
@@ -643,13 +597,26 @@ function dnshe_name_records(string $zoneName, string $fqdn): array
         return $free;
     }
 
-    $found = dnshe_find_subdomain($zoneName, $label);
-    if ($found === null) {
-        return $free;
+    /* Prefer the sub-domain id this registry already remembers: looking the name up in the provider's
+     * list is a paged call that can miss an entry, and missing it made every delegated name look as if
+     * the provider held nothing. */
+    $subdomainId = 0;
+    try {
+        $known = db_one('SELECT provider_ref FROM domains WHERE name = ? LIMIT 1', [$fqdn]);
+        $subdomainId = (int)($known['provider_ref'] ?? 0);
+    } catch (Throwable $e) {
+        $subdomainId = 0;
+    }
+    if ($subdomainId <= 0) {
+        $found = dnshe_find_subdomain($zoneName, $label);
+        if ($found === null) {
+            return $free;
+        }
+        $subdomainId = (int)($found['id'] ?? 0);
     }
 
     $records = [];
-    $list    = dnshe_records_of_subdomain((int)($found['id'] ?? 0), $zoneName, $label);
+    $list    = dnshe_records_of_subdomain($subdomainId, $zoneName, $label);
     if ($list['ok']) {
         foreach ($list['records'] as $row) {
             if (strcasecmp($row['name'], '@') !== 0) {

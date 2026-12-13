@@ -33,6 +33,29 @@ function ddns_enabled(): bool
     return ddns_columns_ready() && setting_bool('ddns_enabled', true);
 }
 
+/** The suffixes DDNS is allowed on; currently DNSHE's ddns.ge only, configurable in the back office. */
+function ddns_zones(): array
+{
+    $raw = trim((string)setting('ddns_zones', 'ddns.ge'));
+    if ($raw === '') {
+        return ['ddns.ge'];
+    }
+    $out = [];
+    foreach (preg_split('/[\s,;]+/', strtolower($raw)) ?: [] as $zone) {
+        $zone = trim($zone, " .");
+        if ($zone !== '') {
+            $out[$zone] = true;
+        }
+    }
+
+    return $out === [] ? ['ddns.ge'] : array_keys($out);
+}
+
+function ddns_zone_allowed(string $zoneName): bool
+{
+    return in_array(strtolower(trim($zoneName)), ddns_zones(), true);
+}
+
 function ddns_url(string $token, string $host = ''): string
 {
     $url = rtrim(app_base_url(), '/') . '/ddns.php?token=' . rawurlencode($token);
@@ -108,6 +131,13 @@ function ddns_apply(array $domain, string $ipv4, string $ipv6): array
     }
     if (ns_domain_delegated((int)$domain['id'])) {
         return ['status' => 'nohost', 'ip' => '', 'message' => 'The name is delegated to its own name servers.'];
+    }
+    if (function_exists('zone_dns_frozen') && zone_dns_frozen((string)$domain['zone'])) {
+        return ['status' => 'frozen', 'ip' => '', 'message' => 'DNS is frozen for this suffix; dynamic updates are disabled.'];
+    }
+    if (!ddns_zone_allowed((string)$domain['zone'])) {
+        return ['status' => 'nohost', 'ip' => '', 'message' =>
+            'Dynamic updates are currently available for ' . implode(' / ', ddns_zones()) . ' names only.'];
     }
 
     $wanted = [];

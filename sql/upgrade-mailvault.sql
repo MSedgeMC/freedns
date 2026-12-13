@@ -9,7 +9,7 @@
 --   2. THE VAULT. Every message that we ever get our hands on is stored encrypted, and looking at one needs
 --      the operator's master password; a single message can additionally be locked with its own password.
 --      Losing a password does not open anything: the reset link is mailed to postmaster@freedns.my only, and
---      3008@live.cn is told that a reset happened (without the link).
+--      admin@example.com is told that a reset happened (without the link).
 --
 --      NOTE, honestly: with Cloudflare Email Routing the mail goes straight from Cloudflare to the holder's
 --      mailbox - our server never sees the body. So the vault is empty until the mail itself is routed
@@ -86,5 +86,5 @@ CREATE TABLE IF NOT EXISTS mail_vault_resets (
 --   mail_forward_enabled  '1'                       the request flow and the console page
 --   mail_vault_hash       ''                        password_hash() of the master password (empty = vault closed)
 --   mail_vault_postmaster 'postmaster@freedns.my'   where a reset link is sent
---   mail_vault_notify     '3008@live.cn'            who is told that a reset happened (never the link)
+--   mail_vault_notify     'admin@example.com'            who is told that a reset happened (never the link)
 --   mail_scan_mode        'rules'                   rules | ai | off   (AI needs an endpoint + key later)

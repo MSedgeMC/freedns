@@ -148,11 +148,11 @@ page_header($zh ? '关于我们' : 'About us');
                : 'The figures are honest: advertising income is counted by the site, donations and expenses are '
                  . 'written down by hand one by one, foreign amounts are converted at the rate of the day, and a '
                  . 'mistake is ours to correct.' ?></li>
-  <li><?= $zh ? '捐赠不换取特权：不会因此优先审核、优先分配服务器或影响任何审核结论。'
-               : 'A donation buys no privileges: no faster review, no preferred server, no influence on any '
-                 . 'decision about a request.' ?></li>
-  <li><?= $zh ? '广告与审核分离：广告主要遵守同样的规则，违规照样下架；广告不会影响任何域名的审核。'
-               : 'Advertising is kept apart from review: an advertiser follows the same rules and is taken down '
+  <li><?= $zh ? '捐赠不换取特权：不会因此优先发布、优先分配服务器或影响任何处理结论。'
+               : 'A donation buys no privileges: no faster publishing, no preferred server, no influence on any '
+                 . 'decision.' ?></li>
+  <li><?= $zh ? '广告与处理分离：广告主同样遵守规则，违规照样下架；广告不会影响任何域名的处理。'
+               : 'Advertising is kept apart from decisions: an advertiser follows the same rules and is taken down '
                  . 'like anybody else, and advertising never influences a decision about a name.' ?></li>
   <li><?= $zh ? '数据不卖：我们不出售、不交换用户数据，本站也不运行第三方追踪代码。'
                : 'Data is not for sale: user data is not sold or traded, and this site runs no third-party '

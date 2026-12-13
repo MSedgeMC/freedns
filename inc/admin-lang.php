@@ -31,7 +31,8 @@ function admin_lang(): string
         return $kept;
     }
 
-    return (function_exists('lang') && lang() === 'zh') ? 'zh' : 'en';
+    /* The back office ships in Chinese; an operator can switch it to English with the link in the top bar. */
+    return 'zh';
 }
 
 /** Points lang() at the chosen language. Called once, before any output. */
@@ -97,7 +98,7 @@ function admin_nav_zh(): array
         'holds.php'            => '等待页面',
         'finance.php'          => '关于我们与资金',
         'ads.php'              => '广告',
-        'shop.php'             => '配额商店',
+        'shop.php'             => 'STAR 商城',
         'market.php'           => '域名市场',
         'partners.php'         => '其它平台',
         'reviews.php'          => '评价',

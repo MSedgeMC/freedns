@@ -1,0 +1,477 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * freedns.my - instant registration.
+ *
+ * The console issues a name immediately when the account, the suffix and the records all pass the
+ * checks: the local row is written in a short transaction (a "pending" placeholder so nobody else can
+ * take the name while the provider is called), then the provider is called *outside* any transaction,
+ * and the row becomes "active" only when the provider accepted it. A failure leaves the row in a state
+ * the operator can see (rejected for a permanent conflict, pending for a temporary failure) and never
+ * reports success it cannot back up.
+ *
+ * Everything here reuses the existing machinery: validation of names and records comes from
+ * inc/functions.php, publishing from inc/publish.php, quotas from inc/users.php, the block list from
+ * inc/blocklist.php and the audit log from inc/auth.php.
+ */
+
+/** Is instant registration switched on in the back office? */
+function instant_enabled(): bool
+{
+    return function_exists('setting_bool') ? setting_bool('instant_registration', true) : true;
+}
+
+/**
+ * The suffixes a name may be issued under right now: open, wired to a provider that actually answers,
+ * and (when the operator filled in a whitelist) listed in it.
+ *
+ * @return array<string, array<string, mixed>> zone name => zone row
+ */
+function instant_zones(): array
+{
+    $out = [];
+    $rows = [];
+
+    try {
+        $rows = zone_list(true);
+    } catch (Throwable $e) {
+        $rows = [];
+    }
+
+    foreach ($rows as $zone) {
+        if (!is_array($zone)) {
+            continue;
+        }
+        $name = strtolower(trim((string)($zone['name'] ?? '')));
+        if ($name === '') {
+            continue;
+        }
+        if (function_exists('publish_zone_ready') && !publish_zone_ready($name)) {
+            continue;
+        }
+        $out[$name] = $zone;
+    }
+
+    $raw = trim((string)(function_exists('setting') ? setting('instant_zones', '') : ''));
+    if ($raw !== '') {
+        $allow = [];
+        foreach (preg_split('/[\r\n,;]+/', $raw) ?: [] as $one) {
+            $one = strtolower(trim($one));
+            if ($one !== '') {
+                $allow[$one] = true;
+            }
+        }
+        if ($allow !== []) {
+            $out = array_intersect_key($out, $allow);
+        }
+    }
+
+    return $out;
+}
+
+/** The name shown for a suffix' provider, for the form's small print. */
+function instant_provider_label(string $zoneName): string
+{
+    if (!function_exists('publish_provider') || !function_exists('publish_provider_label')) {
+        return '';
+    }
+    try {
+        return (string)publish_provider_label(publish_provider($zoneName));
+    } catch (Throwable $e) {
+        return '';
+    }
+}
+
+/** Has this account confirmed its e-mail address? */
+function user_email_verified(array $user): bool
+{
+    return (string)($user['status'] ?? '') === 'active'
+        && trim((string)($user['verify_token'] ?? '')) === '';
+}
+
+/**
+ * One named advisory lock (MySQL GET_LOCK). Returns true when the caller may continue: a database that
+ * cannot take locks is not a reason to refuse a registration, so the failure mode is "carry on".
+ */
+function instant_lock(string $key, int $timeout = 3): bool
+{
+    try {
+        $got = (int)db_value('SELECT GET_LOCK(?, ?)', [$key, max(0, $timeout)], 0);
+
+        return $got === 1;
+    } catch (Throwable $e) {
+        return true;
+    }
+}
+
+function instant_unlock(string $key): void
+{
+    try {
+        db_value('SELECT RELEASE_LOCK(?)', [$key], null);
+    } catch (Throwable $e) {
+        // the connection closing releases it anyway
+    }
+}
+
+/** The upstream provider says this label/prefix cannot be registered at all. */
+function instant_error_prefix_forbidden(string $error): bool
+{
+    return stripos($error, 'prefix forbidden') !== false
+        || stripos($error, '前缀') !== false && (stripos($error, '禁止') !== false || stripos($error, '不支持') !== false);
+}
+
+/** A short, user-safe description of a publish failure (no stack traces, no SQL). */
+function instant_short_error(string $error): string
+{
+    $error = trim(preg_replace('/\s+/', ' ', $error) ?? '');
+    if ($error === '') {
+        $error = 'the DNS provider refused the request';
+    }
+
+    return function_exists('mb_substr') ? mb_substr($error, 0, 200) : substr($error, 0, 200);
+}
+
+/**
+ * Classify a provider failure: "conflict" means the name can never be issued as asked (taken upstream,
+ * reserved prefix, invalid value); everything else is treated as temporary (network, token, rate limit).
+ */
+function instant_failure_kind(string $error): string
+{
+    $low = strtolower($error);
+    foreach ([
+        'already registered', 'already exists', 'already taken', 'prefix forbidden', 'not allowed',
+        'reserved', 'invalid', 'not acceptable', 'duplicate',
+    ] as $needle) {
+        if (str_contains($low, $needle)) {
+            return 'conflict';
+        }
+    }
+
+    return 'temporary';
+}
+
+/**
+ * Validate a new domain request without writing anything.
+ *
+ * @param array<string, mixed>              $post    the POST data
+ * @param array<string, array<string, mixed>> $zones instant_zones()
+ * @return array{zone: string, label: string, name: string, records: array, reuse: array|null}
+ */
+function instant_validate_new(array $post, array $user, array $zones, array &$errors): array
+{
+    $out = ['zone' => '', 'label' => '', 'name' => '', 'records' => [], 'reuse' => null];
+
+    if (function_exists('user_email_verified') && !user_email_verified($user)) {
+        $errors[] = t('val.email_verify_first');
+        return $out;
+    }
+
+    $zoneName = strtolower(trim((string)($post['zone'] ?? '')));
+    if ($zoneName === '' || !isset($zones[$zoneName])) {
+        $errors[] = t('val.zone_choose');
+        return $out;
+    }
+    $zone = $zones[$zoneName];
+    $out['zone'] = $zoneName;
+
+    $label = normalize_label((string)($post['label'] ?? ''), $zoneName);
+    $out['label'] = $label;
+    if ($label === '') {
+        $errors[] = t('val.name_required');
+        return $out;
+    }
+    $name = $label . '.' . $zoneName;
+    $out['name'] = $name;
+
+    if (str_contains($label, '.')) {
+        $errors[] = t('val.name_dots', $label, $label);
+    }
+    $minLabelLength = max(1, (int)(function_exists('setting') ? setting('min_label_length', '2') : 2));
+    if (strlen($label) < $minLabelLength || strlen($label) > 63) {
+        $errors[] = t('val.name_length');
+    }
+    if (!valid_label($label)) {
+        $errors[] = t('val.name_invalid');
+    } elseif (in_array($label, forbidden_prefixes(), true)) {
+        $errors[] = t('val.name_forbidden', $label);
+    } elseif (in_array($label, reserved_labels(), true)) {
+        $errors[] = t('val.name_reserved', $label);
+    } elseif (function_exists('reserved_table_ready') && reserved_table_ready() && reserved_name_is_listed($zoneName, $label)) {
+        $errors[] = t('val.reserved_use_channel', $label);
+    }
+
+    // ---- the records: 1-4 rows for the name itself, A/AAAA/CNAME/TXT ----
+    if (function_exists('collect_records_from_post')) {
+        $collected = collect_records_from_post(
+            $name,
+            $zoneName,
+            4,
+            ['A', 'AAAA', 'CNAME', 'TXT'],
+            true
+        );
+        $out['records'] = $collected['records'];
+        foreach ($collected['errors'] as $error) {
+            $errors[] = $error;
+        }
+    } else {
+        $errors[] = t('val.save_error');
+    }
+
+    // ---- a duplicate in the registry ----
+    $existing = null;
+    if ($name !== '') {
+        $existing = db_one('SELECT * FROM domains WHERE name = ? LIMIT 1', [$name]);
+    }
+    if ($existing !== null) {
+        $status = (string)($existing['status'] ?? '');
+        $providerHolds = (int)($existing['provider_owned'] ?? 0) === 1
+            || trim((string)($existing['provider_ref'] ?? '')) !== '';
+        if (!in_array($status, ['rejected', 'deleted'], true)) {
+            $errors[] = t('val.dup_domain', $name, status_text($status), (string)($existing['request_code'] ?? ''));
+        } elseif ($providerHolds) {
+            $errors[] = t('val.name_taken', $name);
+        } else {
+            $out['reuse'] = $existing;
+        }
+    }
+
+    // ---- quotas and limits ----
+    if ($errors === []) {
+        $email = (string)($user['email'] ?? '');
+        $maxPerEmail = function_exists('zone_max_domains_per_email')
+            ? zone_max_domains_per_email($zone)
+            : 5;
+        if ($email !== '' && $maxPerEmail > 0
+            && function_exists('count_domains_for_email')
+            && count_domains_for_email($email, $zoneName) >= $maxPerEmail) {
+            $errors[] = t('val.limit_email', $maxPerEmail, $zoneName);
+        }
+
+        if ($email !== '' && function_exists('quota_for_email')) {
+            $quota = quota_for_email($email);
+            if (empty($quota['unlimited']) && ((int)$quota['used'] + 1) > (int)$quota['limit']) {
+                $errors[] = t('val.quota_exceeded', (string)$quota['limit'], (string)$quota['used']);
+            }
+        }
+
+        $perUserDay = function_exists('max_domains_per_user_per_day') ? max_domains_per_user_per_day() : 0;
+        if ($email !== '' && $perUserDay > 0 && function_exists('count_domains_for_user_today')
+            && count_domains_for_user_today($user) >= $perUserDay) {
+            $errors[] = t('val.limit_user_daily', (string)$perUserDay);
+        }
+
+        $perUserHour = function_exists('max_domains_per_user_per_hour') ? max_domains_per_user_per_hour() : 0;
+        if ($email !== '' && $perUserHour > 0 && function_exists('count_domains_for_user_last_hour')
+            && count_domains_for_user_last_hour($user) >= $perUserHour) {
+            $errors[] = t('val.limit_user_hourly', (string)$perUserHour);
+        }
+
+        $maxPerIp = max(1, (int)(function_exists('setting') ? setting('max_requests_per_ip_per_day', '5') : 5));
+        if (function_exists('count_requests_from_ip') && count_requests_from_ip(client_ip()) >= $maxPerIp) {
+            $errors[] = t('val.limit_ip');
+        }
+    }
+
+    // ---- the provider: is the name already used upstream? ----
+    if ($errors === [] && $name !== '' && function_exists('publish_name_available')) {
+        try {
+            $probe = publish_name_available($zoneName, $name);
+        } catch (Throwable $e) {
+            $probe = ['ok' => false, 'available' => null, 'reason' => $e->getMessage()];
+        }
+        if (!empty($probe['ok']) && ($probe['available'] ?? null) === false) {
+            log_action('instant_precheck_conflict', 'domain', null, $name . ': ' . (string)($probe['reason'] ?? ''));
+            $errors[] = t('val.name_taken', $name);
+        } elseif (empty($probe['ok'])) {
+            log_action('instant_precheck_unknown', 'domain', null, $name . ': ' . (string)($probe['reason'] ?? ''));
+        }
+    }
+
+    return $out;
+}
+
+/**
+ * Write the local placeholder row and its records (short transaction, no network inside), then leave.
+ *
+ * @param array{zone: string, label: string, name: string, records: array, reuse: array|null} $validated
+ * @return array{ok: bool, domain_id: int, error: string}
+ */
+function instant_reserve(array $user, array $validated): array
+{
+    $name = (string)$validated['name'];
+    $zoneName = (string)$validated['zone'];
+    $label = (string)$validated['label'];
+
+    if (function_exists('user_email_verified') && !user_email_verified($user)) {
+        return ['ok' => false, 'domain_id' => 0, 'error' => t('val.email_verify_first')];
+    }
+
+    $key = 'fd:new:' . strtolower((string)($user['email'] ?? ($user['id'] ?? '')));
+    if (!instant_lock($key)) {
+        return ['ok' => false, 'domain_id' => 0, 'error' => t('val.throttled')];
+    }
+
+    $domainId = 0;
+
+    try {
+        $pdo = db();
+        $pdo->beginTransaction();
+
+        // Serialise this account's quota: two clicks at once must not both pass the limit check.
+        $pdo->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE')->execute([(int)$user['id']]);
+
+        $email = (string)($user['email'] ?? '');
+        $fdExpiry = function_exists('renewal_expiry_for_user') ? renewal_expiry_for_user($user) : null;
+        $reuse = $validated['reuse'];
+
+        if ($reuse !== null) {
+            $domainId = (int)$reuse['id'];
+            if (function_exists('drop_pending_changes')) {
+                drop_pending_changes($domainId);
+            }
+            db_query(
+                "UPDATE domains SET name = ?, label = ?, zone = ?, language = ?, reserved = 0, proxied = 0,
+                    status = 'pending', request_code = ?, registrant_name = ?, registrant_email = ?,
+                    organization = NULL, country = NULL, justification = NULL, admin_note = NULL,
+                    public_note = NULL, decided_at = NULL, decided_by = NULL, created_ip = ?,
+                    created_at = NOW(), updated_at = NOW(), provider_ref = NULL, provider_owned = 0,
+                    expires_at = ?, renewed_at = NULL, renew_count = 0, renewal_notices = ''
+                 WHERE id = ?",
+                [
+                    $name, $label, $zoneName, lang(), generate_request_code(),
+                    (string)($user['username'] ?? ''), $email, client_ip(), $fdExpiry, $domainId,
+                ]
+            );
+        } else {
+            $pdo->prepare(
+                "INSERT INTO domains (name, label, zone, language, reserved, proxied, status, request_code,
+                    registrant_name, registrant_email, created_ip, created_at, updated_at, expires_at)
+                 VALUES (?, ?, ?, ?, 0, 0, 'pending', ?, ?, ?, ?, NOW(), NOW(), ?)"
+            )->execute([
+                $name, $label, $zoneName, lang(), generate_request_code(),
+                (string)($user['username'] ?? ''), $email, client_ip(), $fdExpiry,
+            ]);
+            $domainId = (int)$pdo->lastInsertId();
+        }
+
+        replace_records($domainId, (array)$validated['records']);
+        $pdo->commit();
+
+        return ['ok' => true, 'domain_id' => $domainId, 'error' => ''];
+    } catch (Throwable $e) {
+        try {
+            if (db()->inTransaction()) {
+                db()->rollBack();
+            }
+        } catch (Throwable $ignored) {
+        }
+
+        $dup = $e instanceof PDOException
+            && ((int)($e->errorInfo[1] ?? 0) === 1062
+                || stripos($e->getMessage(), 'Duplicate entry') !== false
+                || (string)$e->getCode() === '23000');
+        if ($dup) {
+            log_action('instant_name_race', 'domain', null, $name . ' from ' . client_ip());
+
+            return ['ok' => false, 'domain_id' => 0, 'error' => t('val.dup_race', $name)];
+        }
+
+        log_action('instant_reserve_failed', 'domain', null, $name . ': ' . mb_substr($e->getMessage(), 0, 200));
+
+        return ['ok' => false, 'domain_id' => 0, 'error' => t('val.save_error')];
+    } finally {
+        instant_unlock($key);
+    }
+}
+
+/**
+ * Publish a just-reserved domain through the provider, outside any transaction, and settle its state.
+ *
+ * @return array{ok: bool, kind: string, error: string}
+ */
+function instant_publish(int $domainId): array
+{
+    $domain = function_exists('domain_by_id') ? domain_by_id($domainId) : db_one('SELECT * FROM domains WHERE id = ?', [$domainId]);
+    if ($domain === null) {
+        return ['ok' => false, 'kind' => 'temporary', 'error' => 'the name disappeared'];
+    }
+
+    $name     = (string)$domain['name'];
+    $zoneName = (string)$domain['zone'];
+    $records  = domain_records($domainId);
+
+    $key = 'fd:publish:' . $domainId;
+    if (!instant_lock($key, 1)) {
+        return ['ok' => false, 'kind' => 'temporary', 'error' => t('val.throttled')];
+    }
+
+    try {
+        $result = publish_sync_domain($domainId, $name, $zoneName, publish_records_of($records), false);
+    } catch (Throwable $e) {
+        $result = ['ok' => false, 'error' => $e->getMessage(), 'rows' => []];
+    } finally {
+        instant_unlock($key);
+    }
+
+    if (!empty($result['ok'])) {
+        try {
+            publish_store_mapping($domainId, (array)($result['rows'] ?? []));
+        } catch (Throwable $e) {
+            log_action('instant_mapping_failed', 'domain', $domainId, mb_substr($e->getMessage(), 0, 200));
+        }
+        db_query(
+            "UPDATE domains SET status = 'active', decided_at = NOW(), decided_by = 'auto-instant',
+                admin_note = NULL, updated_at = NOW() WHERE id = ?",
+            [$domainId]
+        );
+        log_action('instant_published', 'domain', $domainId, $name);
+
+        return ['ok' => true, 'kind' => 'ok', 'error' => ''];
+    }
+
+    $error = instant_short_error((string)($result['error'] ?? ''));
+    $kind  = instant_failure_kind($error);
+
+    if ($kind === 'conflict') {
+        db_query(
+            "UPDATE domains SET status = 'rejected', decided_at = NOW(), decided_by = 'auto-instant',
+                admin_note = ?, updated_at = NOW() WHERE id = ?",
+            ['publish failed: ' . $error, $domainId]
+        );
+    } else {
+        db_query(
+            "UPDATE domains SET status = 'pending', admin_note = ?, updated_at = NOW() WHERE id = ?",
+            ['publish pending: ' . $error, $domainId]
+        );
+    }
+    log_action('instant_publish_failed', 'domain', $domainId, $kind . ': ' . $error);
+    if ($kind === 'conflict') {
+        domain_reject_delete($domainId, 'auto-instant');
+    }
+
+    return ['ok' => false, 'kind' => $kind, 'error' => $error];
+}
+
+/**
+ * A short quota line for the page: "2 of 3 names used for this address", or '' when quotas are off.
+ */
+function instant_quota_note(array $user): string
+{
+    $email = (string)($user['email'] ?? '');
+    if ($email === '' || !function_exists('quota_for_email')) {
+        return '';
+    }
+    try {
+        $quota = quota_for_email($email);
+    } catch (Throwable $e) {
+        return '';
+    }
+    if (!empty($quota['unlimited'])) {
+        return is_zh() ? '这个账号没有数量上限。' : 'This account has no name limit.';
+    }
+
+    return is_zh()
+        ? '这个邮箱已用 ' . (int)$quota['used'] . ' / ' . (int)$quota['limit'] . ' 个名额。'
+        : (int)$quota['used'] . ' of ' . (int)$quota['limit'] . ' names used for this address.';
+}

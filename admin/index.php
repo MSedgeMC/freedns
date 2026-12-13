@@ -70,7 +70,7 @@ page_header('Dashboard');
 ?>
 <p>
 Signed in as <strong><?= h((string)$admin['username']) ?></strong><?= (int)$admin['is_owner'] === 1 ? ' (owner)' : '' ?>.
-Two queues need attention: new domain requests and the record changes proposed by registrants.
+New names are handled automatically. A name in PENDING is not waiting for manual review: its automatic publishing attempt was refused by the upstream provider and needs a retry or a corrected record.
 </p>
 
 <?php if (!is_owner()): ?>
@@ -108,8 +108,6 @@ $fdFull  = $fdLimit > 0 && $fdUsed >= $fdLimit;
   </tr>
   <?php endforeach; ?>
   <tr><th>total</th><th><?= number_format($total) ?></th><td><a href="domains.php">all domains</a></td></tr>
-  <tr><th>record changes waiting</th><th><?= number_format($pendingChanges) ?></th>
-      <td><a href="changes.php">review queue</a></td></tr>
 </table>
 
 <h2>Zones</h2>
@@ -138,45 +136,13 @@ $fdFull  = $fdLimit > 0 && $fdUsed >= $fdLimit;
   <?php endif; ?>
 </table>
 
-<h2>Record changes waiting for review (<?= count($changes) ?><?= count($changes) === 40 ? '+' : '' ?>)</h2>
-<?php if ($changes === []): ?>
-<p>No record change is waiting.</p>
-<?php else: ?>
-<form method="post" action="changes.php">
-<?= csrf_field() ?>
-<table>
-  <tr><th></th><th>Submitted</th><th>Domain</th><th>Applicant</th><th>Note</th><th></th></tr>
-  <?php foreach ($changes as $change): ?>
-  <tr>
-    <td><input type="checkbox" name="ids[]" value="<?= (int)$change['id'] ?>"></td>
-    <td><?= h(format_date((string)$change['submitted_at'])) ?></td>
-    <td><a href="change.php?id=<?= (int)$change['id'] ?>"><?= h((string)$change['name']) ?></a><br>
-        <span class="small"><?= h((string)$change['zone']) ?></span></td>
-    <td><?= h((string)$change['registrant_email']) ?></td>
-    <td class="small"><?= h(shorten((string)($change['applicant_note'] ?? ''), 100)) ?></td>
-    <td class="actions">
-      <a href="change.php?id=<?= (int)$change['id'] ?>">review</a>
-    </td>
-  </tr>
-  <?php endforeach; ?>
-</table>
-<p>
-  <select name="action">
-    <option value="approve">Approve and publish the checked changes</option>
-    <option value="reject">Reject the checked changes</option>
-  </select>
-  <input type="text" name="admin_note" maxlength="500" placeholder="note for the applicant (optional)">
-  <input type="submit" value="Apply">
-</p>
-</form>
-<?php endif; ?>
-
-<h2>Requests waiting for review (<?= count($pending) ?><?= count($pending) === 40 ? '+' : '' ?>)</h2>
+<h2>Pending names — automatic publishing needs attention (<?= count($pending) ?><?= count($pending) === 40 ? '+' : '' ?>)</h2>
+<p class="small">These names already attempted automatic registration; the provider refused the publish. They are not waiting for manual approval.</p>
 <?php if ($pending === []): ?>
-<p>Nothing is waiting. All requests have been decided.</p>
+<p>Nothing is pending. Every name was published or rejected upstream.</p>
 <?php else: ?>
 <table>
-  <tr><th>Submitted</th><th>Domain</th><th>Applicant</th><th>Records</th><th>Purpose</th><th>Decision</th></tr>
+  <tr><th>Submitted</th><th>Domain</th><th>Applicant</th><th>Records</th><th>Publish status</th><th>Purpose</th><th>Decision</th></tr>
   <?php foreach ($pending as $domain): ?>
   <tr>
     <td><?= h(format_date((string)$domain['created_at'])) ?></td>
@@ -186,6 +152,7 @@ $fdFull  = $fdLimit > 0 && $fdUsed >= $fdLimit;
     <td><?= h((string)$domain['registrant_name']) ?><br>
         <span class="small"><?= h((string)$domain['registrant_email']) ?></span></td>
     <td><?= (int)$domain['record_count'] ?></td>
+    <td class="small"><?= h(shorten((string)($domain['admin_note'] ?? ''), 180)) ?></td>
     <td class="small"><?= h(shorten((string)($domain['justification'] ?? ''), 120)) ?></td>
     <td class="actions">
       <form class="inline" method="post" action="decision.php">

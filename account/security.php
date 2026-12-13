@@ -6,6 +6,8 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/inc/bootstrap.php';
 
 $user   = require_user();
+$zh     = function_exists('is_zh') && is_zh();
+$txt    = static fn(string $en, string $zhText): string => $zh ? $zhText : $en;
 $errors = [];
 
 $ready  = totp_columns_ready();
@@ -31,6 +33,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
         redirect(url('account/security.php'));
     }
 
+    if ($action === 'recovery_ack') {
+        unset($_SESSION['fd_totp_recovery_once']);
+        redirect(url('account/security.php'));
+    }
+
+    if ($action === 'recovery_regenerate') {
+        if (!totp_user_on($user)) {
+            $errors[] = t('totp.not_on');
+        } elseif (!totp_verify($secret, (string)($_POST['code'] ?? ''))) {
+            $errors[] = t('totp.bad_code');
+        } else {
+            $codes = function_exists('totp_recovery_generate') ? totp_recovery_generate((int)$user['id'], 10) : [];
+            if ($codes !== []) {
+                $_SESSION['fd_totp_recovery_once'] = $codes;
+                flash($txt('New recovery codes generated. Save them now.', '新的恢复码已生成，请立即保存。'), 'ok');
+            } else {
+                $errors[] = $txt('Could not generate recovery codes.', '恢复码生成失败。');
+            }
+            redirect(url('account/security.php'));
+        }
+    }
+
     if ($action === 'confirm') {
         $candidate = (string)($_SESSION['fd_totp_new'] ?? '');
         if ($candidate === '') {
@@ -40,6 +64,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
         } else {
             totp_user_enable((int)$user['id'], $candidate);
             unset($_SESSION['fd_totp_new']);
+            $codes = function_exists('totp_recovery_generate') ? totp_recovery_generate((int)$user['id'], 10) : [];
+            if ($codes !== []) {
+                $_SESSION['fd_totp_recovery_once'] = $codes;
+            }
             flash(t('totp.enabled'), 'ok');
             redirect(url('account/security.php'));
         }
@@ -59,11 +87,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
 }
 
 $pending = (string)($_SESSION['fd_totp_new'] ?? '');
+$recoveryOnce = $_SESSION['fd_totp_recovery_once'] ?? [];
+$recoveryLeft = ($on && function_exists('totp_recovery_remaining')) ? totp_recovery_remaining((int)$user['id']) : 0;
 
 page_header(t('totp.heading'));
 ?>
 <p><?= h(t('totp.intro')) ?></p>
 <?= error_list($errors) ?>
+
+<?php if (is_array($recoveryOnce) && $recoveryOnce !== []): ?>
+<div class="vc-card" id="recovery-codes" style="border:2px solid #d97706">
+  <div class="vc-card-head"><h2><?= h($txt('Save your recovery codes', '保存你的恢复码')) ?></h2></div>
+  <div class="vc-card-body">
+    <div class="msg info" style="margin-top:0">
+      <strong><?= h($txt('These codes are shown only once.', '这些恢复码只显示一次。')) ?></strong>
+      <?= h($txt('If you lose your phone, each code can be used once instead of the 6-digit authenticator code.',
+          '如果手机丢失，每个恢复码可以代替 6 位验证码使用一次。请立即复制并保存在安全的地方。')) ?>
+    </div>
+    <pre class="wrap code-block" style="user-select:all"><?= h(implode("
+", $recoveryOnce)) ?></pre>
+    <p class="hint"><?= h($txt('Each code works once. Keep them offline; anyone with a code can sign in.',
+        '每个恢复码只能使用一次，请离线保存；拿到恢复码的人可以登录你的账号。')) ?></p>
+    <form method="post" action="<?= h(url('account/security.php')) ?>">
+      <?= csrf_field() ?>
+      <input type="hidden" name="action" value="recovery_ack">
+      <p><input type="submit" class="btn btn-primary" value="<?= h($txt('I have saved these codes', '我已保存这些恢复码')) ?>"></p>
+    </form>
+  </div>
+</div>
+<?php endif; ?>
 
 <?php if (!$ready): ?>
 <div class="msg error"><?= h(t('totp.no_table')) ?></div>
@@ -78,6 +130,18 @@ page_header(t('totp.heading'));
 </table>
 
 <?php if ($on): ?>
+<h2><?= h($txt('Recovery codes', '恢复码')) ?></h2>
+<p><?= h($txt('Unused recovery codes: ', '未使用的恢复码：')) ?><strong><?= (int)$recoveryLeft ?></strong></p>
+<p class="hint"><?= h($txt('Use a recovery code instead of the authenticator code if you lose access to the app. Regenerating invalidates all old recovery codes.',
+    '如果无法使用验证器，可用恢复码代替验证码登录。重新生成会使所有旧恢复码失效。')) ?></p>
+<form method="post" action="<?= h(url('account/security.php')) ?>">
+  <?= csrf_field() ?>
+  <input type="hidden" name="action" value="recovery_regenerate">
+  <label for="code_recovery"><?= h(t('totp.code')) ?></label>
+  <input type="text" id="code_recovery" name="code" maxlength="6" inputmode="numeric" autocomplete="one-time-code">
+  <p><input type="submit" value="<?= h($txt('Regenerate recovery codes', '重新生成恢复码')) ?>"></p>
+</form>
+
 <h2><?= h(t('totp.turn_off')) ?></h2>
 <p class="hint"><?= h(t('totp.turn_off_hint')) ?></p>
 <form method="post" action="<?= h(url('account/security.php')) ?>">

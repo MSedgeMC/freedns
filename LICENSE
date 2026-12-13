@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 KevinWhite-387
+Copyright (c) 2026 freedns.my
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,3 +19,16 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+-------------------------------------------------------------------------------
+A note on the choice, for whoever comes next:
+
+MIT was picked because this is a free service that wants help: it is the licence contributors are least
+afraid of, and it lets somebody run their own copy of the registry without asking anyone.
+
+If the goal changes to "nobody may run a closed fork of this as a hosted service", replace this file
+with the **GNU AGPL-3.0** text (https://www.gnu.org/licenses/agpl-3.0.txt) and mention the change in
+the README. That is a one-file change, and it is worth doing only if you actually care about that
+case - AGPL keeps some contributors away.
+
+Either way: the *name* freedns.my, the suffix, the data and the mailboxes are not part of this licence.

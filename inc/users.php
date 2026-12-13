@@ -99,6 +99,10 @@ function require_user(): array
         redirect(url('totp.php'));
     }
 
+    if (function_exists('blocklist_guard_console')) {
+        blocklist_guard_console($user);
+    }
+
     return $user;
 }
 
@@ -237,7 +241,7 @@ function user_registrations_full(): bool
     return user_registrations_today() >= $limit;
 }
 
-function user_register(string $username, string $email, string $password, string $language = 'en'): array
+function user_register(string $username, string $email, string $password, string $language = 'en', string $inviteCode = ''): array
 {
     $username = trim($username);
     $email    = trim($email);
@@ -252,6 +256,15 @@ function user_register(string $username, string $email, string $password, string
         log_action('register_daily_full', 'user', null, 'refused: daily limit ' . user_register_daily_limit() . ' reached');
 
         return ['ok' => false, 'error' => 'val.register_daily_full', 'user' => null, 'mailed' => false];
+    }
+
+    // Invitation gate, enforced here as well as on the form: every path that creates an account goes
+    // through this function, so a sign-up route added later cannot slip past it.
+    if (function_exists('invite_required') && invite_required()) {
+        $inviteCheck = invite_check($inviteCode);
+        if (!$inviteCheck['ok']) {
+            return ['ok' => false, 'error' => $inviteCheck['error'], 'user' => null, 'mailed' => false];
+        }
     }
 
     $error = username_problem($username);
@@ -296,7 +309,20 @@ function user_register(string $username, string $email, string $password, string
     $mailed = false;
     if ($user !== null) {
         $mailed = user_send_verification($user, $token);
-        log_action('user_registered', 'user', (int)$user['id'], $username . ' <' . $email . '>');
+            /* A blocked address is allowed to register - the operator wants the attempt on record, and the console
+     * answers 403 afterwards anyway (see blocklist_guard_console). */
+    if (function_exists('blocklist_lookup')) {
+        $fdBlock = blocklist_lookup('email', $email);
+        if ($fdBlock !== null) {
+            blocklist_record($fdBlock, 'registered', $username, (string)client_ip());
+            log_action('blocklist_registration', 'user', (int)$user['id'], $email . ' registered while blocked');
+        }
+    }
+    // Names an operator queued for this address become active the moment the account exists.
+    if (function_exists('claim_activate_for_user')) {
+        claim_activate_for_user($user);
+    }
+    log_action('user_registered', 'user', (int)$user['id'], $username . ' <' . $email . '>');
     }
 
     return ['ok' => true, 'error' => '', 'user' => $user, 'mailed' => $mailed];
@@ -390,6 +416,10 @@ function user_verify(int $userId, string $token): bool
         [$userId]
     );
     log_action('user_verified', 'user', $userId, (string)$user['username']);
+    $fresh = db_one('SELECT * FROM users WHERE id = ?', [$userId]);
+    if ($fresh !== null && function_exists('welcome_voucher_grant')) {
+        welcome_voucher_grant($fresh);
+    }
 
     return true;
 }
@@ -633,6 +663,67 @@ function quota_default_limit(): int
     return max(1, min(1000, (int)setting('quota_per_email', '3')));
 }
 
+/** The date from which new accounts start with the fixed three-name quota. */
+function quota_policy_start(): string
+{
+    $raw = trim((string)setting('quota_new_user_start', '2027-12-01 00:00:00'));
+    $ts  = $raw !== '' ? strtotime($raw) : false;
+
+    return $ts === false ? '2027-12-01 00:00:00' : date('Y-m-d H:i:s', $ts);
+}
+
+function quota_policy_has_started(): bool
+{
+    return time() >= (int)strtotime(quota_policy_start());
+}
+
+function quota_new_user_limit(): int
+{
+    return max(1, min(1000, (int)setting('quota_new_user_limit', '3')));
+}
+
+/** STAR price of one extra permanent slot in the quota shop. */
+function quota_star_price(): int
+{
+    return max(1, min(1000, (int)setting('quota_star_price', '1')));
+}
+
+/** Buys extra domain quota with STARs; the account quota is stored as quota_bonus. */
+function quota_buy(int $userId, int $qty): array
+{
+    $qty = max(1, min(100, $qty));
+    if (!quota_enabled() || !quota_columns_ready()) {
+        return ['ok' => false, 'error' => 'disabled', 'added' => 0, 'cost' => 0];
+    }
+    $user = db_one('SELECT * FROM users WHERE id = ?', [$userId]);
+    if ($user === null) {
+        return ['ok' => false, 'error' => 'user', 'added' => 0, 'cost' => 0];
+    }
+    $current = quota_for_email((string)$user['email']);
+    if (!empty($current['unlimited'])) {
+        return ['ok' => false, 'error' => 'unlimited', 'added' => 0, 'cost' => 0];
+    }
+    $cost = $qty * quota_star_price();
+    if (star_balance($userId) < $cost) {
+        return ['ok' => false, 'error' => 'balance', 'added' => 0, 'cost' => $cost];
+    }
+    $spend = stars_change($userId, -$cost, 'quota_purchase', 'user', $userId, '+' . $qty . ' domain quota');
+    if (empty($spend['ok'])) {
+        return ['ok' => false, 'error' => 'balance', 'added' => 0, 'cost' => $cost];
+    }
+    try {
+        db_query('UPDATE users SET quota_bonus = quota_bonus + ? WHERE id = ?', [$qty, $userId]);
+    } catch (Throwable $e) {
+        stars_change($userId, $cost, 'refund', 'user', $userId, 'quota purchase failed');
+        return ['ok' => false, 'error' => 'save', 'added' => 0, 'cost' => $cost];
+    }
+    unset($GLOBALS['FD_CURRENT_USER']);
+    log_action('quota_purchased', 'user', $userId,
+        '+' . $qty . ' quota for ' . $cost . ' STAR by user #' . $userId);
+
+    return ['ok' => true, 'error' => '', 'added' => $qty, 'cost' => $cost];
+}
+
 /** Names this address still holds. */
 function quota_used(string $email): int
 {
@@ -691,6 +782,20 @@ function quota_for_email(string $email): array
         return [
             'unlimited' => true, 'limit' => 0, 'used' => $used,
             'source' => 'account-unlimited', 'bonus' => $bonus,
+        ];
+    }
+
+    // From the published date on, a new account starts with exactly three slots plus anything it bought
+    // or earned; older accounts keep the quota they already have.
+    $policyStart = quota_policy_start();
+    $createdAt   = trim((string)($user['created_at'] ?? ''));
+    if ($createdAt !== '' && strtotime($createdAt) !== false && strtotime($createdAt) >= strtotime($policyStart)) {
+        return [
+            'unlimited' => false,
+            'limit'     => quota_new_user_limit() + $bonus,
+            'used'      => $used,
+            'source'    => 'new-policy',
+            'bonus'     => $bonus,
         ];
     }
 

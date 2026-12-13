@@ -143,7 +143,7 @@ function maintenance_blocks_this_request(): bool
     $script = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
     $action = strtolower((string)($_POST['action'] ?? $_GET['action'] ?? ''));
 
-    if (in_array($script, ['register.php', 'request.php'], true)) {
+    if (in_array($script, ['register.php', 'request.php', 'new-domain.php'], true)) {
         return true;
     }
     if (in_array($script, ['email.php', 'forward.php'], true)

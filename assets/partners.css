@@ -1,0 +1,368 @@
+/* ==========================================================================
+   freedns.my - partners.php, the "other free-name services" directory.
+
+   Reworked to look like the catalogue it is modelled on: a rounded search/
+   filter panel, a heading with a live count, and 3-up cards with a large link
+   title, a status pill, a divider, the repository row and small chips.
+   ========================================================================== */
+
+.pd-page { max-width: 1120px; margin: 0 auto; }
+.pd-intro h1 { font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; margin: 4px 0 6px; }
+.pd-intro .sub { font-size: 14px; color: #64748b; margin: 0 0 22px; }
+
+/* --------------------------------------------------------------- the panel */
+.pd-panel {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    flex-wrap: wrap;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 14px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
+    margin: 0 0 30px;
+}
+
+.pd-search-wrap { position: relative; flex: 1 1 320px; min-width: 220px; }
+
+.pd-search {
+    width: 100%;
+    box-sizing: border-box;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 13px 40px 13px 44px;
+    font: inherit;
+    font-size: 15px;
+    color: #0b1220;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: 14px center;
+    background-size: 18px;
+}
+
+.pd-search:focus {
+    outline: none;
+    background-color: #fff;
+    border-color: #93c5fd;
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, .12);
+}
+
+.pd-kbd {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    font: 11px ui-monospace, monospace;
+    color: #94a3b8;
+    border: 1px solid #e2e8f0;
+    border-radius: 5px;
+    padding: 1px 6px;
+    background: #fff;
+}
+
+.pd-panel .vc-pd-filters { gap: 4px; }
+
+.pd-panel .vc-pd-filter-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: transparent;
+    border: 0;
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #475569;
+}
+
+.pd-panel .vc-pd-filter-btn:hover { background: #f1f5f9; color: #0b1220; }
+
+.pd-panel .vc-pd-filter-btn.is-active {
+    background: #2563eb;
+    color: #fff;
+    box-shadow: 0 1px 2px rgba(37, 99, 235, .3);
+}
+
+.pd-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.pd-dot-on { background: #16a34a; }
+.pd-dot-off { background: #dc2626; }
+.pd-panel .vc-pd-filter-btn.is-active .pd-dot { background: #fff; }
+
+.pd-gh { flex: 0 0 auto; }
+
+/* --------------------------------------------------------------- heading */
+.pd-collection-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 0 0 18px;
+    flex-wrap: wrap;
+}
+
+.pd-collection-head h2 { font-size: 26px; font-weight: 700; letter-spacing: -.02em; margin: 0 0 4px; }
+.pd-showing { margin: 0; font-size: 14px; color: #64748b; }
+
+.pd-reset {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 9px 16px;
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+}
+
+.pd-reset:hover { background: #f8fafc; color: #0b1220; }
+
+/* --------------------------------------------------------------- cards */
+.pd-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 18px;
+}
+
+.pd-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 22px 22px 18px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    transition: box-shadow .15s, border-color .15s, transform .15s;
+}
+
+.pd-card:hover {
+    border-color: #cbd5e1;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, .08);
+    transform: translateY(-2px);
+}
+
+.pd-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.pd-name {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    color: #2563eb;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    word-break: break-word;
+}
+
+.pd-name:hover { color: #1d4ed8; text-decoration: underline; }
+.pd-arrow { font-size: 14px; font-weight: 600; color: #94a3b8; }
+
+.pd-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-size: 12.5px;
+    font-weight: 600;
+    border: 1px solid transparent;
+    white-space: nowrap;
+}
+
+.pd-pill-on  { background: #ecfdf3; color: #15803d; border-color: #bbf7d0; }
+.pd-pill-off { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+
+.pd-desc {
+    margin: 14px 0 0;
+    font-size: 15px;
+    line-height: 1.65;
+    color: #475569;
+    word-break: break-all;
+    min-height: 48px;
+}
+
+.pd-divider { border-top: 1px solid #eef2f7; margin: 16px 0 12px; }
+
+.pd-repo {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    color: #64748b;
+    word-break: break-all;
+}
+
+.pd-repo a { color: #64748b; }
+.pd-repo a:hover { color: #2563eb; }
+.pd-none { color: #94a3b8; }
+
+.pd-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+
+.pd-chip {
+    display: inline-block;
+    background: #0f172a;
+    color: #f8fafc;
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.5;
+}
+
+.pd-copy {
+    background: #f1f5f9;
+    color: #475569;
+    border: 0;
+    border-radius: 6px;
+    padding: 3px 10px;
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    line-height: 1.5;
+}
+
+.pd-copy:hover { background: #e2e8f0; color: #0b1220; }
+.pd-copy.is-done { background: #ecfdf3; color: #15803d; }
+
+.pd-open {
+    margin-top: 16px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #2563eb;
+    text-decoration: none;
+}
+
+.pd-open:hover { text-decoration: underline; }
+
+/* the first card is this registry */
+.pd-card.is-ours {
+    border-color: #bfdbfe;
+    background: linear-gradient(180deg, #f5f9ff 0%, #ffffff 55%);
+    box-shadow: 0 2px 12px rgba(37, 99, 235, .08);
+}
+
+.pd-you {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    background: #2563eb;
+    color: #fff;
+    border-radius: 5px;
+    padding: 2px 6px;
+    vertical-align: 2px;
+}
+
+.pd-note {
+    margin: 34px 0 0;
+    padding-top: 18px;
+    border-top: 1px solid #e2e8f0;
+    font-size: 12.5px;
+    color: #94a3b8;
+}
+
+@media (max-width: 720px) {
+    .pd-intro h1 { font-size: 24px; }
+    .pd-collection-head h2 { font-size: 21px; }
+    .pd-grid { grid-template-columns: 1fr; }
+    .pd-panel { padding: 10px; }
+    .pd-panel .vc-pd-filter-btn { padding: 8px 11px; font-size: 13px; }
+}
+
+
+/* --------------------------------------------------------- vc-skin overrides
+   The vc theme styles every <button> as a big blue primary action, which turned
+   the small chips into blocks. These rules are scoped one level deeper so the
+   page's own look wins, in every skin. */
+
+body.theme-vc .pd-page button,
+body.theme-vc .pd-page .pd-copy,
+body.theme-vc .pd-page .pd-reset,
+body.theme-vc .pd-page .vc-pd-filter-btn {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 6px;
+    box-shadow: none;
+    border: 0;
+    background: #f1f5f9;
+    color: #475569;
+}
+
+body.theme-vc .pd-page .pd-reset {
+    font-size: 13.5px;
+    padding: 9px 16px;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #fff;
+}
+
+body.theme-vc .pd-page .vc-pd-filter-btn {
+    font-size: 14px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: transparent;
+}
+
+body.theme-vc .pd-page .vc-pd-filter-btn.is-active {
+    background: #2563eb;
+    color: #fff;
+}
+
+body.theme-vc .pd-page .pd-copy:hover { background: #e2e8f0; color: #0b1220; }
+body.theme-vc .pd-page .pd-copy.is-done { background: #ecfdf3; color: #15803d; }
+
+body.theme-vc .pd-page .pd-name,
+.pd-page .pd-name {
+    font-size: 19px;
+    font-weight: 700;
+    color: #2563eb;
+    text-decoration: none;
+}
+
+body.theme-vc .pd-page .pd-name:hover,
+.pd-page .pd-name:hover {
+    color: #1d4ed8;
+    text-decoration: underline;
+}
+
+body.theme-vc .pd-page .pd-chip {
+    background: #0f172a;
+    color: #f8fafc;
+    font-size: 11.5px;
+    padding: 3px 8px;
+    border-radius: 6px;
+}
+
+/* three columns, equal heights, content pinned to the bottom */
+body.theme-vc .pd-page .pd-grid,
+.pd-page .pd-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+}
+
+.pd-page .pd-card { min-height: 250px; }
+.pd-page .pd-card .pd-chips { margin-top: auto; padding-top: 10px; }
+.pd-page .pd-desc { min-height: 0; }
+
+@media (max-width: 1024px) {
+    body.theme-vc .pd-page .pd-grid,
+    .pd-page .pd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 680px) {
+    body.theme-vc .pd-page .pd-grid,
+    .pd-page .pd-grid { grid-template-columns: 1fr; }
+}

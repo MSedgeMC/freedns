@@ -228,6 +228,9 @@ function api_save_records(array $domain, array $rows): array
     if (transfer_domain_locked((int)$domain['id'])) {
         return ['ok' => false, 'error' => 'locked', 'message' => 'A transfer is running for this name.'];
     }
+    if (function_exists('zone_dns_frozen') && zone_dns_frozen((string)$domain['zone'])) {
+        return ['ok' => false, 'error' => 'frozen', 'message' => 'DNS is frozen for this suffix; records are view-only.'];
+    }
 
     $proposed = [];
     foreach ($rows as $row) {

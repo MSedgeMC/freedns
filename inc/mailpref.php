@@ -32,7 +32,7 @@ function mailpref_column_ready(): bool
 /** The kinds an account can switch off. */
 function mail_kinds(): array
 {
-    return ['chat', 'transfer', 'market', 'shop', 'domain', 'account'];
+    return ['chat', 'transfer', 'market', 'shop', 'account'];
 }
 
 function mail_kind_label(string $kind): string

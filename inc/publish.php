@@ -195,6 +195,88 @@ function publish_name_records(string $zoneName, string $fqdn): array
 }
 
 /** Publishes (or withdraws) one name according to its status; used by the reconcile runs. */
+/**
+ * Is this name free at the provider?
+ *
+ * The provider, not our tables, decides whether a name can be issued. DNSHE keeps sub-domains and their
+ * records separately, so a name can be registered there and carry no record at all - asking for records
+ * alone wrongly reports it as free, and the registration then fails with "already registered". The sub-domain
+ * list is therefore consulted first for that provider.
+ *
+ * Best effort: a provider that cannot be reached answers "unknown" rather than "free", and the caller is
+ * expected to treat that as "no opinion".
+ *
+ * @return array{ok: bool, available: bool|null, reason: string, checked: string}
+ */
+function publish_name_available(string $zoneName, string $fqdn): array
+{
+    $label = strtolower(trim((string)strtok($fqdn, '.')));
+    if ($label === '' || !publish_zone_ready($zoneName)) {
+        return ['ok' => false, 'available' => null, 'reason' => 'the suffix is not ready', 'checked' => ''];
+    }
+
+    $provider = publish_provider($zoneName);
+
+    if ($provider === 'dnshe' && function_exists('dnshe_request')) {
+        try {
+            /* DNSHE's subdomains list only shows the names this account owns. A name registered by
+               another DNSHE account is still unavailable, so ask the authoritative WHOIS endpoint first. */
+            if (function_exists('whois_dnshe_lookup')) {
+                $whois = whois_dnshe_lookup($fqdn);
+                if (!empty($whois['ok'])) {
+                    return [
+                        'ok' => true,
+                        'available' => empty($whois['registered']),
+                        'reason' => empty($whois['registered']) ? '' : 'the name is already registered with the domain provider',
+                        'checked' => 'dnshe whois',
+                    ];
+                }
+            }
+
+            /* Fallback for installations without the WHOIS helper: query the exact label. The old call
+               sent only domain=<zone>; DNSHE ignored it and returned the first page of the whole account. */
+            $fqdnNorm = strtolower(rtrim($fqdn, '.'));
+            $res = dnshe_request('subdomains', 'list', [
+                'search'     => $label,
+                'rootdomain' => $zoneName,
+                'per_page'   => 100,
+            ], 'GET', $zoneName);
+            if (!empty($res['ok'])) {
+                $rows = $res['data']['subdomains'] ?? $res['data'] ?? [];
+                foreach ((array)$rows as $row) {
+                    $full = strtolower(trim((string)($row['full_domain'] ?? '')));
+                    $sub  = strtolower(trim((string)($row['subdomain'] ?? $row['name'] ?? '')));
+                    $root = strtolower(trim((string)($row['rootdomain'] ?? '')));
+                    if ($full === $fqdnNorm || ($sub === $label && ($root === '' || $root === $zoneName))) {
+                        return [
+                            'ok' => true,
+                            'available' => false,
+                            'reason' => 'the name is already registered with the domain provider',
+                            'checked' => 'dnshe sub-domains',
+                        ];
+                    }
+                }
+
+                return ['ok' => true, 'available' => true, 'reason' => '', 'checked' => 'dnshe sub-domains'];
+            }
+        } catch (Throwable $e) {
+            // fall through to the record check
+        }
+    }
+
+    $rec = publish_name_records($zoneName, $fqdn);
+    if (!empty($rec['ok'])) {
+        return [
+            'ok' => true,
+            'available' => empty($rec['taken']),
+            'reason' => empty($rec['taken']) ? '' : 'the name already carries records at the domain provider',
+            'checked' => 'provider records',
+        ];
+    }
+
+    return ['ok' => false, 'available' => null, 'reason' => 'the provider did not answer', 'checked' => ''];
+}
+
 function publish_domain(int $domainId, array $domain): array
 {
     $records = domain_records($domainId);

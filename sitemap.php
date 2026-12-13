@@ -40,7 +40,7 @@ $map = [
     'names' => [
         ['Registered names', '域名'],
         [
-            ['request.php', 'Apply for a name', '申请域名', 'Ask for a free name; the registry reviews it by hand.', '申请免费域名，注册局人工审核。'],
+            ['account/new-domain.php', 'Get a name', '领一个域名', 'Pick a suffix, type a name and its records; the name is issued immediately.', '选择后缀、填写名字与解析记录，立即开通。'],
             ['account/index.php', 'My names', '我的域名', 'The names you hold, with their state and records.', '你持有的域名、状态与记录。'],
             ['account/manage.php', 'Manage records', '管理记录', 'Add, change and delete DNS records, with TTL and proxy.', '增删改 DNS 记录，含 TTL 与代理。'],
             ['status.php', 'Check a request', '查询申请进度', 'Look up a change or a request by its code.', '用编号查询申请或变更进度。'],

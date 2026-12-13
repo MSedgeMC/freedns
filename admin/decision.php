@@ -200,6 +200,11 @@ foreach ($ids as $id) {
         }
 
         $pdo->commit();
+
+        if ($newStatus === 'suspended' && function_exists('suspend_domain_clear_records')) {
+            suspend_domain_clear_records($id, 'decision suspended by ' . (string)$admin['username'],
+                (string)$admin['username']);
+        }
     } catch (Throwable $e) {
         if (db()->inTransaction()) {
             db()->rollBack();
@@ -225,6 +230,13 @@ foreach ($ids as $id) {
         (string)$domain['name'] . ': ' . $wasStatus . ' -> ' . $newStatus
             . ($note === '' ? '' : ' | note: ' . $note)
     );
+
+    // Rejected applications are not kept: remove the row and its local records after the applicant has
+    // been notified. A name that was active is cleaned up at the provider as far as possible.
+    if ($newStatus === 'rejected') {
+        domain_reject_delete($id, 'admin:' . (string)$admin['username']);
+    }
+
     $changed++;
 }
 

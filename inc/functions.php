@@ -427,6 +427,11 @@ function default_settings(): array
         'policy_zh'                     => default_policy_text_zh(),
         'documentation_zh'              => default_documentation_text_zh(),
         'requests_open'                 => '1',
+        // Instant registration: a verified console account gets its name the moment it submits.
+        'instant_registration'          => '1',
+        'instant_zones'                 => '',
+        'instant_notify_admin'          => '0',
+        'min_label_length'              => '2',
         'self_service'                  => '1',
         // User console: registration switch and the per-address limit per day.
         'user_registration_open'        => '1',
@@ -437,6 +442,8 @@ function default_settings(): array
         'admin_gate_pass'               => '',
         'max_domains_per_email'         => '5',
         'max_requests_per_ip_per_day'   => '5',
+        'max_domains_per_user_per_day'  => '200',
+        'max_domains_per_user_per_hour' => '20',
         'max_records_per_domain'        => '20',
         'default_ttl'                   => '3600',
         'notify_admin_email'            => '',
@@ -478,6 +485,9 @@ function default_settings(): array
         'flood_block_minutes'           => '10',
         'flood_escalate'                => '1',
         'flood_whitelist'               => '',
+        // Scanner path shield and the allowlist used by tools-security-autoban.php.
+        'security_shield_enabled'       => '1',
+        'security_allow_ips'            => '',
         // WHOIS page: internal lookups are free, external ones are limited and cached.
         'whois_enabled'                 => '1',
         'whois_external'                => '1',
@@ -918,6 +928,29 @@ function zones_sentence(bool $onlyOpen = true): string
     return implode(', ', $names) . ' or ' . $last;
 }
 
+/**
+ * Prefixes the domain providers refuse to hand out, whatever the suffix.
+ *
+ * Read from the setting "forbidden_prefixes" so the list can be changed without touching the code.
+ * It used to live in request.php; the availability checker and the instant flow need it as well.
+ */
+function forbidden_prefixes(): array
+{
+    $raw = (string)setting('forbidden_prefixes', '');
+    if ($raw === '') {
+        $raw = 'ai,google,gpt,openai,chatgpt';
+    }
+    $out = [];
+    foreach (explode(',', $raw) as $one) {
+        $one = strtolower(trim($one));
+        if ($one !== '' && preg_match('/^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/', $one)) {
+            $out[] = $one;
+        }
+    }
+
+    return $out;
+}
+
 function zone_max_domains_per_email(array $zone): int
 {
     $perZone = (int)($zone['max_domains_per_email'] ?? 0);
@@ -947,6 +980,81 @@ function zone_title_text(array $zone): string
     }
 
     return trim((string)($zone['title'] ?? ''));
+}
+
+/**
+ * How the public suffix list describes this suffix: 'freedns', 'dnshe' or 'third_party'.
+ * The same classification is used by the directory and by WHOIS so the wording cannot drift.
+ */
+function zone_public_owner(string $zoneName): string
+{
+    $name = strtolower(trim($zoneName));
+    if ($name === '') {
+        return 'freedns';
+    }
+    $zone = zone_by_name($name);
+    if ($zone !== null && (int)($zone['third_party'] ?? 0) === 1) {
+        return 'third_party';
+    }
+    $free = ['asia.ci', 'vc.ci', 'kz.ci', 'xyz.ci', 'nl0.net', 'pvf.cc'];
+    if (in_array($name, $free, true)) {
+        return 'freedns';
+    }
+    if (function_exists('publish_provider') && publish_provider($name) === 'dnshe') {
+        return 'dnshe';
+    }
+
+    return 'freedns';
+}
+
+/**
+ * Suffixes whose DNS provider is labelled DNSHE (including DNSHE third-party) stay open for
+ * registration, but are no longer advertised in the homepage suffix directory.
+ */
+function zone_hidden_from_home(string $zoneName): bool
+{
+    if (!function_exists('zone_public_owner')) {
+        return false;
+    }
+    $owner = zone_public_owner($zoneName);
+    if (!in_array($owner, ['dnshe', 'third_party'], true)) {
+        return false;
+    }
+
+    // Anonymous visitors do not see DNSHE-provided suffixes on the home page. Signed-in holders do:
+    // current_user() only starts a session when the visitor already has the session cookie.
+    if (function_exists('current_user') && current_user() !== null) {
+        return false;
+    }
+
+    return true;
+}
+
+/** True when the suffix's DNS records are frozen for holders (view-only in the console). */
+function zone_dns_frozen(string $zoneName): bool
+{
+    static $cache = [];
+    $name = strtolower(trim($zoneName));
+    if ($name === '') {
+        return false;
+    }
+    if (array_key_exists($name, $cache)) {
+        return $cache[$name];
+    }
+    $cache[$name] = false;
+    try {
+        $row = db_one('SELECT dns_frozen FROM zones WHERE name = ? LIMIT 1', [$name]);
+        $cache[$name] = $row !== null && (int)($row['dns_frozen'] ?? 0) === 1;
+    } catch (Throwable $e) {
+        $cache[$name] = false;
+    }
+
+    return $cache[$name];
+}
+
+function domain_dns_frozen(array $domain): bool
+{
+    return zone_dns_frozen((string)($domain['zone'] ?? ''));
 }
 
 /** Description of a zone in the current language, falling back to the English one. */
@@ -1679,6 +1787,11 @@ function notify_admin_new_change(array $domain, array $change, array $records): 
 
 function notify_applicant_decision(array $domain, array $records): void
 {
+    /*
+     * Domain status changes are not mailed any more. The only mails this registry sends are the
+     * registration confirmation and the password reset - everything else is read in the console.
+     */
+    return;
     if (!setting_bool('notify_applicant', true)) {
         return;
     }
@@ -1720,6 +1833,11 @@ function notify_applicant_decision(array $domain, array $records): void
 
 function notify_applicant_change(array $domain, array $change, array $records, bool $approved): void
 {
+    /*
+     * Domain status changes are not mailed any more. The only mails this registry sends are the
+     * registration confirmation and the password reset - everything else is read in the console.
+     */
+    return;
     if (!setting_bool('notify_applicant', true)) {
         return;
     }
@@ -1931,7 +2049,13 @@ function record_sub_display(string $sub): string
     return $sub === '' ? '@' : $sub;
 }
 
-/** A sub-name keeps the old spelling, and may now be a wildcard ("*" or "*.label"). */
+/**
+ * A sub-name keeps the old spelling, and may now be a wildcard ("*" or "*.label").
+ *
+ * Underscores are allowed: a good number of the names people need here start with one -
+ * `_dmarc`, `_acme-challenge`, `_sip._tcp`, the verification names some consoles insist on. A DNS
+ * label is not restricted to host-name characters, and refusing these only sent people elsewhere.
+ */
 function valid_sub_label(string $sub): bool
 {
     if ($sub === '') {
@@ -1939,7 +2063,7 @@ function valid_sub_label(string $sub): bool
     }
 
     return (bool)preg_match(
-        '/^(\*|[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/',
+        '/^(\*|[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)(\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)*$/',
         $sub
     );
 }
@@ -2023,6 +2147,9 @@ function record_validation_error(string $sub, string $type, string $value, strin
             break;
 
         case 'CNAME':
+            if (valid_ipv4($value) || valid_ipv6($value)) {
+                return t('rec.cname_target', $value);
+            }
             if (!valid_hostname($value)) {
                 return t('rec.cname_target', $value);
             }
@@ -2168,8 +2295,39 @@ function record_ttl_text($ttl): string
     return record_ttl_is_auto($ttl) ? t('rec.ttl_auto') : (string)(int)$ttl;
 }
 
+/** True when the domains table carries the "empty since" marker (added with the deletion rules). */
+function records_empty_column_ready(): bool
+{
+    if (isset($GLOBALS['FD_REC_EMPTY_COL'])) {
+        return (bool)$GLOBALS['FD_REC_EMPTY_COL'];
+    }
+    $ready = false;
+    try {
+        $ready = db_one("SHOW COLUMNS FROM domains LIKE 'records_empty_since'") !== null;
+    } catch (Throwable $e) {
+        $ready = false;
+    }
+    $GLOBALS['FD_REC_EMPTY_COL'] = $ready;
+
+    return $ready;
+}
+
 function replace_records(int $domainId, array $records): void
 {
+    $empty = $records === [];
+    if (records_empty_column_ready()) {
+        // The marker starts when the last record disappears; adding a record clears it again.
+        try {
+            db_query(
+                'UPDATE domains SET records_empty_since = CASE WHEN ? = 1 THEN COALESCE(records_empty_since, NOW())'
+                . ' ELSE NULL END, updated_at = NOW() WHERE id = ?',
+                [$empty ? 1 : 0, $domainId]
+            );
+        } catch (Throwable $e) {
+            // the marker is bookkeeping; a failure must not break the record write
+        }
+    }
+
     db_query('DELETE FROM records WHERE domain_id = ?', [$domainId]);
     $ttl     = default_ttl();
     $proxied = records_proxied_ready();
@@ -2739,15 +2897,61 @@ function count_domains_for_email(string $email, ?string $zone = null): int
 {
     if ($zone === null) {
         return (int)db_value(
-            "SELECT COUNT(*) FROM domains WHERE registrant_email = ? AND status IN ('pending', 'active')",
+            "SELECT COUNT(*) FROM domains WHERE LOWER(registrant_email) = LOWER(?) AND status IN ('pending', 'active', 'suspended')",
             [$email],
             0
         );
     }
 
     return (int)db_value(
-        "SELECT COUNT(*) FROM domains WHERE registrant_email = ? AND zone = ? AND status IN ('pending', 'active')",
+        "SELECT COUNT(*) FROM domains WHERE LOWER(registrant_email) = LOWER(?) AND zone = ? AND status IN ('pending', 'active', 'suspended')",
         [$email, $zone],
+        0
+    );
+}
+
+/** Per-account cap for names registered in one calendar day; 0 = no per-account cap. */
+function max_domains_per_user_per_day(): int
+{
+    return max(0, min(100000, (int)setting('max_domains_per_user_per_day', '200')));
+}
+
+function max_domains_per_user_per_hour(): int
+{
+    return max(0, min(100000, (int)setting('max_domains_per_user_per_hour', '20')));
+}
+
+/** Names registered under this account's e-mail today (the same address identifies the account). */
+function count_domains_for_user_today(array $user): int
+{
+    $email = trim((string)($user['email'] ?? ''));
+    if ($email === '') {
+        return 0;
+    }
+
+    return (int)db_value(
+        "SELECT COUNT(*) FROM domains
+          WHERE LOWER(registrant_email) = LOWER(?) AND DATE(created_at) = CURDATE()
+            AND status <> 'deleted'",
+        [$email],
+        0
+    );
+}
+
+/** Names registered under this account's e-mail in the last 60 minutes. */
+function count_domains_for_user_last_hour(array $user): int
+{
+    $email = trim((string)($user['email'] ?? ''));
+    if ($email === '') {
+        return 0;
+    }
+
+    return (int)db_value(
+        "SELECT COUNT(*) FROM domains
+          WHERE LOWER(registrant_email) = LOWER(?)
+            AND created_at >= DATE_SUB(NOW(), INTERVAL 1 HOUR)
+            AND status <> 'deleted'",
+        [$email],
         0
     );
 }

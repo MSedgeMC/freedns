@@ -347,6 +347,9 @@ function bm_mailbox_create(string $address, string $password, int $sizeMb): arra
 
     // Field names differ between panels, so every plausible spelling is sent at once. A panel ignores the
     // ones it does not know, which makes this work without knowing the exact schema.
+    // The panel stores the mailbox quota in KB (500 MB = 512000); sending the MB value made every
+    // mailbox 500 KB instead of 500 MB. Both spellings are still sent because versions differ.
+    $quotaKb = max(64, $sizeMb) * 1024;
     $answer = bm_request('POST', bm_path('create'), [
         'domain'     => $domain,
         'domain_name' => $domain,
@@ -356,9 +359,10 @@ function bm_mailbox_create(string $address, string $password, int $sizeMb): arra
         'local_part' => $local,
         'password'   => $password,
         'passwd'     => $password,
-        'quota'      => $sizeMb,
+        'quota'      => $quotaKb,
+        'quota_kb'   => $quotaKb,
         'quota_mb'   => $sizeMb,
-        'size'       => $sizeMb,
+        'size'       => $quotaKb,
         'address'    => $address,
         'email'      => $address,
     ]);
@@ -396,7 +400,13 @@ function bm_mailbox_password(string $address, string $password): array
 
 function bm_mailbox_delete(string $address): array
 {
-    $answer = bm_request('POST', bm_path('delete'), ['address' => $address, 'email' => $address]);
+    // This panel removes mailboxes by a list named "emails"; the single-address spellings are kept for
+    // other versions.
+    $answer = bm_request('POST', bm_path('delete'), [
+        'emails'  => [$address],
+        'address' => $address,
+        'email'   => $address,
+    ]);
 
     return ['ok' => $answer['ok'], 'error' => $answer['error'], 'raw' => $answer['raw']];
 }

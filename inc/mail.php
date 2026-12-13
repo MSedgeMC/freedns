@@ -20,13 +20,41 @@ function mail_settings(): array
         $secure = 'ssl';
     }
 
+    /* Up to nine sending mailboxes on the same provider: noreply, noreply2 … noreply9 and support. Slot 1
+     * keeps the old single-account settings. Rotation keeps any one mailbox from running into the
+     * provider's per-account rate limit. Only a mailbox with a password takes part - a half-configured
+     * slot would fail authentication and only waste a try. */
+    $accounts = [];
+    $slot1User = trim((string)setting('smtp_user', ''));
+    $slot1Pass = (string)setting('smtp_pass', '');
+    if ($slot1User !== '' && $slot1Pass !== '') {
+        $accounts[] = ['user' => $slot1User, 'pass' => $slot1Pass];
+    }
+    foreach ([2, 3, 4, 5, 6, 7, 8, 9] as $n) {
+        $u = trim((string)setting('smtp_user_' . $n, ''));
+        $p2 = (string)setting('smtp_pass_' . $n, '');
+        if ($u !== '' && $p2 !== '') {
+            $accounts[] = ['user' => $u, 'pass' => $p2];
+        }
+    }
+
+    $slot = (int)setting('mail_slot', '0');
+    if ($accounts !== []) {
+        $slot = $slot % count($accounts);
+    } else {
+        $slot = 0;
+    }
+    $active = $accounts[$slot] ?? ['user' => '', 'pass' => ''];
+
     return [
         'transport' => strtolower(trim((string)setting('mail_transport', 'auto'))),
         'host'      => trim((string)setting('smtp_host', '')),
         'port'      => max(1, min(65535, (int)setting('smtp_port', '465'))),
         'secure'    => $secure,
-        'user'      => trim((string)setting('smtp_user', '')),
-        'pass'      => (string)setting('smtp_pass', ''),
+        'user'      => $active['user'],
+        'pass'      => $active['pass'],
+        'accounts'  => $accounts,
+        'slot'      => $slot,
         'timeout'   => max(5, min(60, (int)setting('smtp_timeout', '15'))),
         'insecure'  => setting_bool('smtp_insecure', false),
     ];
@@ -54,8 +82,9 @@ function mail_from_address(): string
         return $from;
     }
 
-    // Most mail providers insist that the sender is the authenticated mailbox.
-    $user = trim((string)setting('smtp_user', ''));
+    // Most mail providers insist that the sender is the authenticated mailbox, so use the active slot.
+    $settings = mail_settings();
+    $user     = (string)($settings['user'] ?? '');
     if ($user !== '' && valid_email_addr($user) && mail_transport() === 'smtp') {
         return $user;
     }
@@ -278,6 +307,15 @@ function send_mail(string $to, string $subject, string $body): bool
         return false;
     }
 
+    /* An address on the mail blacklist receives nothing at all - that is what an unsubscribe means here.
+     * The check sits before every transport so no caller can bypass it by accident. */
+    if (function_exists('mail_blacklisted') && mail_blacklisted($to)) {
+        $GLOBALS['FD_MAIL_ERROR'] = 'The recipient asked not to be contacted: ' . $to;
+        log_action('mail_suppressed', 'mail', null, $to);
+
+        return false;
+    }
+
     $fromName = mail_header_text((string)setting('site_title', 'freedns.my'));
     $fromAddr = mail_from_address();   // an address is never encoded, only validated
     if (!valid_email_addr($fromAddr)) {
@@ -292,19 +330,53 @@ function send_mail(string $to, string $subject, string $body): bool
 
     if (mail_transport() === 'smtp') {
         $settings = mail_settings();
-        $error    = '';
-        $log      = [];
-        $ok       = smtp_deliver($settings, $fromAddr, $to, $message, $error, $log);
-        $GLOBALS['FD_SMTP_LOG'] = $log;
-
-        if (!$ok) {
-            $GLOBALS['FD_MAIL_ERROR'] = $error;
-            log_action('mail_failed', 'mail', null, 'SMTP to ' . $to . ': ' . shorten($error, 300));
-
-            return false;
+        $accounts = (array)($settings['accounts'] ?? []);
+        if ($accounts === []) {
+            $accounts = [['user' => $settings['user'], 'pass' => $settings['pass']]];
         }
 
-        return true;
+        /* Try the active mailbox first, then the others: a provider that throttled one account still lets
+         * the message out through the next one. The rotation cursor moves on every accepted message. */
+        $count   = count($accounts);
+        $start   = (int)($settings['slot'] ?? 0) % max(1, $count);
+        $lastErr = '';
+        $lastLog = [];
+
+        for ($i = 0; $i < $count; $i++) {
+            $slotNo = ($start + $i) % $count;
+            $one    = $settings;
+            $one['user'] = (string)($accounts[$slotNo]['user'] ?? '');
+            $one['pass'] = (string)($accounts[$slotNo]['pass'] ?? '');
+
+            $from = mail_from_address();
+            if (!valid_email_addr($from) || $from !== $one['user']) {
+                $from = $one['user'] !== '' && valid_email_addr($one['user']) ? $one['user'] : $fromAddr;
+            }
+            $message = mail_build_message($from, $fromName, $to, $subject, $body);
+
+            $error = '';
+            $log   = [];
+            $ok    = smtp_deliver($one, $from, $to, $message, $error, $log);
+            $lastErr = $error;
+            $lastLog = $log;
+
+            if ($ok) {
+                $GLOBALS['FD_SMTP_LOG'] = $log;
+                try {
+                    set_setting('mail_slot', (string)(($slotNo + 1) % $count));
+                } catch (Throwable $e) {
+                    // rotation is a nicety, not a requirement
+                }
+
+                return true;
+            }
+        }
+
+        $GLOBALS['FD_SMTP_LOG']   = $lastLog;
+        $GLOBALS['FD_MAIL_ERROR'] = $lastErr;
+        log_action('mail_failed', 'mail', null, 'SMTP to ' . $to . ': ' . shorten($lastErr, 300));
+
+        return false;
     }
 
     $headers = 'From: ' . ($fromName === '' ? '' : $fromName . ' ') . '<' . $fromAddr . ">\r\n"

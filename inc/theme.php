@@ -48,6 +48,26 @@ function themes(): array
             'zh' => '新版界面 2.0',
             'file' => 'assets/theme-modern2.css',
         ],
+        /* The vc.ci palette: slate background, white cards, one blue for actions. */
+        'vc' => [
+            'en' => 'Modern UI',
+            'zh' => '现代界面',
+            'file' => 'assets/theme-vc.css',
+            'extra' => ['assets/theme-vc-shell.css', 'assets/theme-vc-app.css', 'assets/theme-vc-site.css'],
+        ],
+        /* The plain text interface: no stylesheet, no scripts - the old registry look. */
+        'plain' => [
+            'en' => 'Plain text (old registry style)',
+            'zh' => '纯文本界面',
+            'file' => '',
+        ],
+        /* Dark landing-page look: near-black page, slate borders, sky-blue accents, pill buttons. */
+        'yunamo' => [
+            'en' => 'Dark (Yunamo style)',
+            'zh' => '深色（Yunamo 风格）',
+            'file' => 'assets/theme-yunamo.css',
+        ],
+        
         // Retired from the menu, still valid so an old session or a bookmark does not fall over.
         'modern' => [
             'en' => 'New interface 1.0 (withdrawn)',
@@ -61,9 +81,12 @@ function themes(): array
 /** The interfaces a holder may actually pick. */
 function theme_choices(): array
 {
+    /* The operator offers three interfaces. The older skins stay in themes() so old links and
+     * bookmarks keep working, but they are not listed anywhere in the console. */
     $out = [];
-    foreach (themes() as $key => $info) {
-        if (empty($info['retired'])) {
+    foreach (['vc', 'modern2', 'plain'] as $key) {
+        $info = themes()[$key] ?? null;
+        if ($info !== null && empty($info['retired'])) {
             $out[$key] = $info;
         }
     }
@@ -100,20 +123,36 @@ function theme_active(): string
      * and the frozen 1.0 is never returned here.
      */
     if (function_exists('is_admin_area') && is_admin_area()) {
-        $adminUi2 = !function_exists('setting_bool') || setting_bool('ui_admin_ui2', true);
-
-        return $adminUi2 ? 'modern2' : 'classic';
+        /* The operator asked for the same vc look in the back office; UI2 is no longer used there. */
+        return 'vc';
     }
+
+    /* moved: ?ui= wins over whatever was stored earlier, so the buttons in the headers
+     * always do what they say. */
+    /* ?ui=classic / ?ui=vc / ?ui=modern2: the visitor picked an interface, so the pick is stored the same
+     * way the console stores it (session plus the 30-day cookie). It used to be a one-page preview, which
+     * made "back to the old interface" feel broken the moment the next page loaded. */
+    $guest = strtolower(trim((string)($_GET['ui'] ?? '')));
+    if (theme_valid($guest)) {
+        if (function_exists('theme_store')) {
+            theme_store($guest);
+        }
+
+        return $guest;
+    }
+
 
     $kept = strtolower((string)($_SESSION['fd_theme'] ?? ''));
     if (theme_valid($kept)) {
         return $kept;
     }
 
-    // A stateless look-at-it switch for visitors: ?ui=classic / ?ui=modern2. No cookie is written.
-    $guest = strtolower(trim((string)($_GET['ui'] ?? '')));
-    if (theme_valid($guest)) {
-        return $guest;
+    /* The skin a holder picked also lives in a cookie, so it stays on the sign-in page after signing out:
+     * the choice belongs to the browser, not to the session, and a person who chose the plain skin should
+     * not be dropped back into the card layout the moment the session ends. */
+    $cookie = strtolower(trim((string)($_COOKIE['fd_skin'] ?? '')));
+    if (theme_valid($cookie)) {
+        return $cookie;
     }
 
     $user = function_exists('current_user') ? current_user() : null;
@@ -121,6 +160,16 @@ function theme_active(): string
     // Visitors, with the automatic pick switched off: classic, exactly as before that feature.
     if ($user === null && function_exists('setting_bool') && !setting_bool('ui_auto_pick', true)) {
         return 'classic';
+    }
+
+    /* An explicit choice in the settings wins over the browser-capability guess: the operator picked the
+     * interface every visitor should get, and a visitor is not supposed to be silently dropped into a
+     * different one because their browser happens to be new. */
+    if (function_exists('theme_default')) {
+        $chosen = theme_default();
+        if (theme_valid($chosen) && empty(themes()[$chosen]['retired']) && $chosen !== 'classic') {
+            return $chosen;
+        }
     }
 
     if (function_exists('fd_ui_default')) {
@@ -131,6 +180,19 @@ function theme_active(): string
     }
 
     return 'classic';
+}
+
+/**
+ * Is this request being served by the hand-written plain pages under /euorg/?
+ *
+ * Those pages do not use the site template at all, so they cannot be a theme; the console shows them as a
+ * separate interface and the normal sign-in page keeps its social buttons because it is never one of them.
+ */
+function theme_is_euorg(): bool
+{
+    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+
+    return (bool)preg_match('#(^|/)euorg/#', $script);
 }
 
 /** The 2.0 interface. This is the question the rest of the site asks. */
@@ -152,6 +214,19 @@ function theme_store(string $theme): bool
         return false;
     }
     $_SESSION['fd_theme'] = $theme;
+
+    if (!headers_sent()) {
+        $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+        @setcookie('fd_skin', $theme, [
+            'expires'  => time() + 60 * 60 * 24 * 30,
+            'path'     => '/',
+            'secure'   => $secure,
+            'httponly' => false,   // the switch links may need to read it in the page, and it is not a secret
+            'samesite' => 'Lax',
+        ]);
+        $_COOKIE['fd_skin'] = $theme;
+    }
 
     return true;
 }
@@ -189,13 +264,22 @@ function theme_head(): string
         return '';
     }
 
-    $path = (defined('FD_ROOT') ? FD_ROOT : dirname(__DIR__)) . '/' . $file;
-    if (is_readable($path)) {
-        $css = (string)@file_get_contents($path);
-        if (trim($css) !== '') {
-            return "<style>\n/* " . $file . ", inlined */\n" . $css . "\n</style>\n";
+    $files = array_merge([$file], (array)(themes()[$active]['extra'] ?? []));
+    $out   = '';
+    foreach ($files as $one) {
+        $path = (defined('FD_ROOT') ? FD_ROOT : dirname(__DIR__)) . '/' . $one;
+        if (is_readable($path)) {
+            $css = (string)@file_get_contents($path);
+            if (trim($css) !== '') {
+                $out .= "<style>\n/* " . $one . ", inlined */\n" . $css . "\n</style>\n";
+                continue;
+            }
         }
+        $out .= '<link rel="stylesheet" href="'
+            . h(function_exists('url') ? url($one) : $one) . '">' . "\n";
     }
+
+    return $out;
 
     return '<link rel="stylesheet" href="'
         . h(function_exists('url') ? url($file) : $file) . '">' . "\n";

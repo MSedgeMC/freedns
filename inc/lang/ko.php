@@ -1411,4 +1411,17 @@ return [
         . '등록기관에 연락해 주세요.',
     'account.email_change_warning' => '콘솔에는 현재 %s로 신청한 %d개 도메인이 표시됩니다. 메일 주소를 바꾸면 목록도 '
         . '새 주소를 따릅니다. 이전 주소로 신청한 도메인은 신청 번호로 관리할 수 있습니다.',
+    'change.updated_live'   => '레코드가 저장되어 즉시 적용되었습니다.',
+    'manage.submitted_title' => '레코드가 저장되었고 이미 적용되었습니다.',    'manage.active_notice'  => '제출하면 레코드 전체가 교체됩니다. 즉시 저장되고 즉시 게시되며 심사 단계는 없습니다.',
+    'manage.hint_review'    => '변경은 즉시 적용됩니다(심사 없음).',
+    'manage.note_label'     => '메모(선택)',
+    'manage.submit'         => '레코드 저장',
+    'manage.can_2'          => '활성 도메인의 레코드 변경(즉시 적용);',
+    'manage.queued_notice'  => '%s에 변경을 제출했습니다. 아래 양식은 그 내용에서 시작합니다.',
+    'manage.pending_notice' => '아직 활성화되지 않은 도메인이라 게시되지 않습니다. 변경은 즉시 저장됩니다.',
+    'status.change_title'   => '레코드 변경',
+    'status.change_text'    => '%s에 레코드 변경을 제출했습니다.',    'val.dup_race'         => '도메인 %s 은(는) 제출 직전에 다른 사용자가 신청했습니다. 다른 이름을 사용해 주세요.',
+    'val.request_failed'   => '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+    'val.publish_failed'   => '도메인 %s 을(를) 게시할 수 없습니다(제공자가 거부). 다른 이름을 선택하거나 문의해 주세요.',
+    'val.name_forbidden'   => '접두사 "%s"은(는) 도메인 제공자가 예약하여 등록할 수 없습니다. 다른 이름을 선택해 주세요.',
 ];

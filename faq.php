@@ -4,9 +4,12 @@ declare(strict_types=1);
 /**
  * freedns.my - frequently asked questions.
  *
- * Search and the category tabs are plain links and a GET form: no JavaScript anywhere. Every entry
+ * Search and the category chips are plain links and a GET form: no JavaScript anywhere. Every entry
  * is a <details> element, so it opens without a script and degrades to a plain list of questions
  * with their answers visible when <details> is not supported.
+ *
+ * The vc skin gets one 900px column (the same width as the landing FAQ), GitHub-issue-like category
+ * chips and card entries; the classic / UI2 / plain skins keep the plain document markup.
  */
 
 require __DIR__ . '/inc/bootstrap.php';
@@ -18,8 +21,89 @@ $slug = strtolower(trim((string)($_GET['c'] ?? '')));
 $cats = faq_categories();
 $rows = faq_items($q, $slug);
 
+$vc = function_exists('theme_active') && theme_active() === 'vc';
+
 page_header($zh ? '常见问题' : 'Frequently asked questions');
+
+if ($vc):
+    $allHref = url('faq.php' . ($q !== '' ? '?q=' . urlencode($q) : ''));
 ?>
+<div class="faq-page">
+  <p class="faq-intro"><?= h($zh
+      ? '这里是用户问得最多的问题。没找到答案可以直接联系我们。'
+      : 'The questions we get asked the most. If yours is not here, just write to us.') ?></p>
+
+  <form class="faq-search" method="get" action="<?= h(url('faq.php')) ?>">
+    <div class="faq-search-row">
+      <input type="search" name="q" value="<?= h($q) ?>" autocomplete="off"
+             placeholder="<?= h($zh ? '搜索问题或关键词' : 'search questions or keywords') ?>">
+      <?php if ($slug !== ''): ?><input type="hidden" name="c" value="<?= h($slug) ?>"><?php endif; ?>
+      <input type="submit" value="<?= h($zh ? '搜索' : 'Search') ?>">
+      <?php if ($q !== '' || $slug !== ''): ?>
+        <a class="faq-clear" href="<?= h(url('faq.php')) ?>"><?= h($zh ? '清除' : 'Clear') ?></a>
+      <?php endif; ?>
+    </div>
+  </form>
+
+  <?php if ($cats !== []): ?>
+  <div class="faq-filters">
+    <?php if ($slug === ''): ?>
+      <span class="faq-chip is-active"><?= h($zh ? '全部' : 'All') ?></span>
+    <?php else: ?>
+      <a class="faq-chip" href="<?= h($allHref) ?>"><?= h($zh ? '全部' : 'All') ?></a>
+    <?php endif; ?>
+    <?php foreach ($cats as $c): ?>
+      <?php $label = faq_text((string)$c['title_en'], (string)$c['title_zh']); ?>
+      <?php $href = url('faq.php?c=' . urlencode((string)$c['slug']) . ($q !== '' ? '&q=' . urlencode($q) : '')); ?>
+      <?php if ($slug === (string)$c['slug']): ?>
+        <span class="faq-chip is-active"><?= h($label) ?></span>
+      <?php else: ?>
+        <a class="faq-chip" href="<?= h($href) ?>"><?= h($label) ?></a>
+      <?php endif; ?>
+    <?php endforeach; ?>
+    <span class="faq-count"><?= h($zh ? '共 ' : 'Found ') ?><strong><?= count($rows) ?></strong><?= h($zh ? ' 条' : ' entries') ?></span>
+  </div>
+  <?php endif; ?>
+
+  <?php if ($rows === []): ?>
+    <p class="msg info"><?= h($zh
+        ? '没有匹配的问题。换个关键词，或者直接联系我们。'
+        : 'No matching question. Try another keyword, or just contact us.') ?></p>
+  <?php else: ?>
+    <?php $lastCat = null; ?>
+    <?php foreach ($rows as $r): ?>
+      <?php
+        $catLabel = faq_text((string)($r['category_en'] ?? ''), (string)($r['category_zh'] ?? ''));
+        if ($catLabel === '') {
+            $catLabel = $zh ? '其它' : 'Other';
+        }
+      ?>
+      <?php if ($catLabel !== $lastCat): ?>
+        <?php $lastCat = $catLabel; ?>
+        <h2 class="faq-cat"><?= h($catLabel) ?></h2>
+      <?php endif; ?>
+      <details class="faq-item">
+        <summary><?= h(faq_item_field($r, 'question')) ?></summary>
+        <p class="faq-answer"><?= h(faq_item_field($r, 'answer')) ?></p>
+      </details>
+    <?php endforeach; ?>
+  <?php endif; ?>
+
+  <div class="faq-help">
+    <h2><?= h($zh ? '还没解决？' : 'Still stuck?') ?></h2>
+    <p><?= h($zh
+        ? '把问题发给我们，写清你申请的域名、账号邮箱和看到的现象，回复会快很多。'
+        : 'Write to us with the name you requested, the account e-mail and what you saw; it speeds things up.') ?></p>
+    <p class="faq-help-links">
+      <a href="<?= h(url('abuse.php')) ?>"><?= h($zh ? '联系注册局' : 'Contact the registry') ?></a>
+      <span>·</span>
+      <a href="<?= h(url('doc.php')) ?>"><?= h($zh ? '政策与文档' : 'Policy and docs') ?></a>
+      <span>·</span>
+      <a href="<?= h(url('chat.php')) ?>"><?= h($zh ? '在线聊天' : 'Live chat') ?></a>
+    </p>
+  </div>
+</div>
+<?php else: ?>
 <h1><?= h($zh ? '常见问题' : 'Frequently asked questions') ?></h1>
 <p class="sub"><?= h($zh
     ? '这里是用户问得最多的问题。没找到答案可以直接联系我们。'
@@ -100,5 +184,6 @@ page_header($zh ? '常见问题' : 'Frequently asked questions');
   &middot;
   <a href="<?= h(url('chat.php')) ?>"><?= h($zh ? '在线聊天' : 'Live chat') ?></a>
 </p>
+<?php endif; ?>
 
-<?php page_footer(); ?>
+<?php page_footer();

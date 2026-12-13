@@ -53,6 +53,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect(url('account/profile.php'));
         }
     } elseif ($action === 'password') {
+        if (user_has_password($user)) {
+            // Changing an existing password needs the e-mail confirmation flow.
+            redirect(url('account/password.php'));
+        }
         $new     = (string)($_POST['new_password'] ?? '');
         $confirm = (string)($_POST['new_password2'] ?? '');
         if ($confirm !== $new) {
@@ -176,17 +180,17 @@ page_header(t('account.profile_heading'));
 </form>
 
 <h3><?= h(t('account.change_password')) ?></h3>
-<form method="post" action="<?= h(url('account/profile.php')) ?>">
-<?= csrf_field() ?>
-<input type="hidden" name="action" value="password">
-<?= $passwordRows('ppass') ?>
-<label for="new_password"><?= h(t('account.new_password')) ?></label>
-<input type="password" id="new_password" name="new_password" maxlength="200" required>
-<p class="hint"><?= h(t('account.password_hint')) ?></p>
-<label for="new_password2"><?= h(t('account.password_repeat')) ?></label>
-<input type="password" id="new_password2" name="new_password2" maxlength="200" required>
-<p><input type="submit" value="<?= h(t('account.save')) ?>"></p>
-</form>
+<?php if (user_has_password($user)): ?>
+<p><?= h((function_exists('is_zh') && is_zh())
+    ? '更改密码需要通过注册邮箱确认。请到「密码与关联账户」页面发起修改，我们会发送确认链接。'
+    : 'Changing an existing password requires confirmation from your registered e-mail. Open Password and linked accounts to start the change; we will send a confirmation link.') ?></p>
+<p><a href="<?= h(url('account/password.php')) ?>"><?= h((function_exists('is_zh') && is_zh()) ? '更改密码（邮件确认）' : 'Change password (e-mail confirmation)') ?></a></p>
+<?php else: ?>
+<p><?= h((function_exists('is_zh') && is_zh())
+    ? '该账号还没有本站密码。设置密码立即生效，不需要邮件确认。'
+    : 'This account has no local password yet. Setting one is immediate and needs no e-mail confirmation.') ?></p>
+<p><a href="<?= h(url('account/password.php')) ?>"><?= h((function_exists('is_zh') && is_zh()) ? '设置密码' : 'Set a password') ?></a></p>
+<?php endif; ?>
 
 <h3><?= h(t('account.change_email')) ?></h3>
 <p class="hint"><?= h(t('account.email_change_warning', (string)count($domains), (string)$user['email'])) ?></p>

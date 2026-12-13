@@ -1,0 +1,331 @@
+/* ==========================================================================
+   freedns.my - the "vc" look.
+
+   The palette, type and spacing are the ones register.vc.ci uses, so the two
+   sites read as one family:
+
+     --blue-600  #2563eb   primary buttons and links
+     --blue-700  #1d4ed8   hover
+     --bg        #f1f5f9   page background
+     --card      #ffffff   panels, tables, the navigation bar
+     --line      #e2e8f0   1px borders
+     --ink       #0b1220   body text
+     --slate-600 #475569   secondary text
+     --ok  #16a34a   --warn #d97706   --err #dc2626
+
+   Everything here is scoped to the page frame the site already renders
+   (.wrap, h1, .nav, table, .msg …), so no template had to change: switching
+   the theme swaps this file in and nothing else.
+   ========================================================================== */
+
+:root,
+body.theme-vc {
+    --blue-700: #1d4ed8;
+    --blue-600: #2563eb;
+    --blue-500: #3b82f6;
+    --blue-100: #dbeafe;
+    --blue-50: #eff6ff;
+    --ink: #0b1220;
+    --ink-2: #1e293b;
+    --slate-600: #475569;
+    --slate-500: #64748b;
+    --slate-400: #94a3b8;
+    --slate-300: #cbd5e1;
+    --bg: #f1f5f9;
+    --card: #ffffff;
+    --line: #e2e8f0;
+    --line-2: #edf1f7;
+    --ok: #16a34a;
+    --ok-bg: #ecfdf3;
+    --warn: #d97706;
+    --warn-bg: #fff7ed;
+    --err: #dc2626;
+    --err-bg: #fef2f2;
+    --r-lg: 10px;
+    --r-md: 8px;
+    --r-sm: 6px;
+    --shadow-xs: 0 1px 2px rgba(15, 23, 42, .05);
+    --shadow-md: 0 2px 8px rgba(15, 23, 42, .08);
+    --shadow-lg: 0 8px 24px rgba(15, 23, 42, .12);
+    --font-body: "Open Sans", system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+body.theme-vc {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+}
+
+body.theme-vc ::selection { background: var(--blue-100); }
+
+/* --------------------------------------------------------------- frame */
+body.theme-vc .wrap {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 20px 16px 56px;
+}
+
+body.theme-vc h1 {
+    font-size: 26px;
+    line-height: 1.25;
+    font-weight: 650;
+    letter-spacing: -.01em;
+    margin: 18px 0 4px;
+    color: var(--ink);
+}
+
+body.theme-vc h1 a { color: var(--ink); text-decoration: none; }
+body.theme-vc h1 a:hover { color: var(--blue-600); }
+
+body.theme-vc h2 {
+    font-size: 18px;
+    font-weight: 650;
+    margin: 26px 0 10px;
+    color: var(--ink-2);
+}
+
+body.theme-vc h3 {
+    font-size: 15px;
+    font-weight: 650;
+    margin: 20px 0 8px;
+    color: var(--ink-2);
+}
+
+body.theme-vc p { margin: 10px 0; }
+body.theme-vc .sub { color: var(--slate-500); font-size: 13px; margin: 0 0 14px; }
+body.theme-vc .sub a { color: var(--slate-500); }
+body.theme-vc .small { font-size: 12.5px; color: var(--slate-500); }
+body.theme-vc .hint { font-size: 12.5px; color: var(--slate-500); }
+
+body.theme-vc a { color: var(--blue-600); text-decoration: none; }
+body.theme-vc a:hover { color: var(--blue-700); text-decoration: underline; text-underline-offset: 2px; }
+
+body.theme-vc hr {
+    border: 0;
+    border-top: 1px solid var(--line);
+    margin: 16px 0 12px;
+}
+
+body.theme-vc hr.thick { border-top: 1px solid var(--line); }
+
+/* --------------------------------------------------------------- navigation */
+body.theme-vc .nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    align-items: center;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    padding: 8px 10px;
+    margin: 0 0 20px;
+    box-shadow: var(--shadow-xs);
+    font-size: 13.5px;
+}
+
+body.theme-vc .nav a {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: var(--r-sm);
+    color: var(--slate-600);
+    text-decoration: none;
+}
+
+body.theme-vc .nav a:hover { background: var(--blue-50); color: var(--blue-700); text-decoration: none; }
+body.theme-vc .nav strong, body.theme-vc .nav b { color: var(--ink); font-weight: 600; }
+
+/* --------------------------------------------------------------- forms */
+body.theme-vc label {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-2);
+    margin: 14px 0 5px;
+}
+
+body.theme-vc input[type=text],
+body.theme-vc input[type=email],
+body.theme-vc input[type=password],
+body.theme-vc input[type=number],
+body.theme-vc input[type=search],
+body.theme-vc input[type=url],
+body.theme-vc select,
+body.theme-vc textarea {
+    width: 100%;
+    max-width: 560px;
+    box-sizing: border-box;
+    background: #fff;
+    border: 1px solid var(--slate-300);
+    border-radius: var(--r-md);
+    padding: 8px 10px;
+    font: inherit;
+    font-size: 14px;
+    color: var(--ink);
+    box-shadow: var(--shadow-xs);
+    transition: border-color .12s, box-shadow .12s;
+}
+
+body.theme-vc input:focus,
+body.theme-vc select:focus,
+body.theme-vc textarea:focus {
+    outline: none;
+    border-color: var(--blue-500);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, .15);
+}
+
+body.theme-vc textarea { min-height: 90px; resize: vertical; }
+body.theme-vc input[type=checkbox], body.theme-vc input[type=radio] { width: 15px; height: 15px; vertical-align: -2px; margin-right: 4px; }
+
+body.theme-vc input[type=submit],
+body.theme-vc button,
+body.theme-vc .btn {
+    display: inline-block;
+    background: var(--blue-600);
+    color: #fff;
+    border: 1px solid var(--blue-600);
+    border-radius: var(--r-md);
+    padding: 8px 16px;
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: var(--shadow-xs);
+    transition: background .12s, border-color .12s;
+}
+
+body.theme-vc input[type=submit]:hover,
+body.theme-vc button:hover,
+body.theme-vc .btn:hover { background: var(--blue-700); border-color: var(--blue-700); color: #fff; }
+
+body.theme-vc input[type=submit]:disabled { opacity: .6; cursor: default; }
+
+body.theme-vc .btn-outline {
+    background: #fff; color: var(--ink); border-color: var(--line);
+}
+body.theme-vc .btn-outline:hover { border-color: var(--slate-300); background: #fbfdff; color: var(--ink); }
+body.theme-vc .btn-danger { background: #fff; color: var(--err); border-color: #f3d2d2; }
+body.theme-vc .btn-danger:hover { background: var(--err-bg); color: var(--err); }
+
+/* --------------------------------------------------------------- messages */
+body.theme-vc .msg {
+    border-radius: var(--r-md);
+    padding: 10px 14px;
+    margin: 14px 0;
+    font-size: 13.5px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    box-shadow: var(--shadow-xs);
+}
+
+body.theme-vc .msg.ok   { background: var(--ok-bg);   border-color: #bbe9c9; color: #14532d; }
+body.theme-vc .msg.error{ background: var(--err-bg);  border-color: #f6c8c8; color: #7f1d1d; }
+body.theme-vc .msg.info { background: var(--blue-50); border-color: var(--blue-100); color: #1e3a8a; }
+body.theme-vc .err, body.theme-vc .error { color: var(--err); }
+
+/* --------------------------------------------------------------- tables */
+body.theme-vc table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    overflow: hidden;
+    box-shadow: var(--shadow-xs);
+    margin: 14px 0;
+    font-size: 13.5px;
+}
+
+body.theme-vc th {
+    background: #f8fafc;
+    color: var(--slate-500);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    text-align: left;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+}
+
+body.theme-vc td {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--line-2);
+    vertical-align: middle;
+    color: var(--ink-2);
+    text-align: left;
+}
+
+body.theme-vc tr:last-child td { border-bottom: 0; }
+body.theme-vc tbody tr:hover td { background: #fbfdff; }
+
+/* --------------------------------------------------------------- code / output */
+body.theme-vc pre,
+body.theme-vc .code-block,
+body.theme-vc .mono-box {
+    background: #f8fafc;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    padding: 14px 16px;
+    font: 12.5px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    color: var(--ink-2);
+    overflow: auto;
+    box-shadow: var(--shadow-xs);
+}
+
+body.theme-vc .mono-box p { margin: 4px 0; }
+
+body.theme-vc code {
+    background: #f1f5f9;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--ink-2);
+}
+
+body.theme-vc pre code { background: none; border: 0; padding: 0; }
+
+/* --------------------------------------------------------------- blocks */
+body.theme-vc fieldset {
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--card);
+    padding: 6px 18px 16px;
+    margin: 18px 0;
+    box-shadow: var(--shadow-xs);
+}
+
+body.theme-vc legend { font-size: 13.5px; font-weight: 650; color: var(--ink-2); padding: 0 8px; }
+
+body.theme-vc .lang, body.theme-vc .hero, body.theme-vc .card { }
+
+/* the "you are in an experimental skin" strip keeps its place, just quieter */
+body.theme-vc .theme-flag {
+    background: var(--warn-bg);
+    border: 1px solid #fde3c8;
+    border-radius: var(--r-md);
+    padding: 8px 12px;
+    font-size: 12.5px;
+    color: #7c2d12;
+}
+
+/* --------------------------------------------------------------- misc */
+body.theme-vc ul, body.theme-vc ol { padding-left: 22px; }
+body.theme-vc li { margin: 4px 0; }
+body.theme-vc .wrap > p:last-child { margin-bottom: 0; }
+body.theme-vc img { max-width: 100%; height: auto; }
+
+/* a light touch on small screens: the padding shrinks, the type does not */
+@media (max-width: 640px) {
+    body.theme-vc .wrap { padding: 12px 10px 40px; }
+    body.theme-vc h1 { font-size: 22px; }
+    body.theme-vc table { font-size: 12.5px; }
+    body.theme-vc th, body.theme-vc td { padding: 8px 10px; }
+}

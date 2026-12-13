@@ -61,8 +61,10 @@ require FD_INC . '/openplatform.php';
 require FD_INC . '/browser.php';
 require FD_INC . '/mailroute.php';
 require FD_INC . '/totp.php';
+require FD_INC . '/totp-recovery.php';
 require FD_INC . '/mailpref.php';
 require FD_INC . '/rainyun.php';
+require FD_INC . '/servers.php';
 require FD_INC . '/mailvault.php';
 require FD_INC . '/mailimap.php';
 require FD_INC . '/billionmail.php';
@@ -74,9 +76,23 @@ require FD_INC . '/ads.php';
 require FD_INC . '/cloudflare.php';
 require FD_INC . '/dnshe.php';
 require FD_INC . '/publish.php';
+require FD_INC . '/instant.php';
+require FD_INC . '/domain-delete.php';
+require FD_INC . '/domain-suspend.php';
+require FD_INC . '/stars.php';
+require FD_INC . '/invite-reward.php';
+require FD_INC . '/redeem-codes.php';
+require FD_INC . '/password-change.php';
+require FD_INC . '/site-messages.php';
+require FD_INC . '/chat-widget.php';
+require FD_INC . '/renewal.php';
+require FD_INC . '/upgrade.php';
 require FD_INC . '/flood.php';
+require FD_INC . '/security-shield.php';
 require FD_INC . '/whois.php';
 require FD_INC . '/views.php';
+require_once FD_INC . '/views-vc.php';
+require_once FD_INC . '/views-plain.php';
 
 /*
  * The colour theme of the public pages: ?theme=dark|light|auto stores the visitor's choice in a
@@ -90,7 +106,14 @@ fd_apply_theme_switch();
  * who keeps hammering the site gets a 429 page instead of the page. The back office, static files
  * and the cron entry point are not counted.
  */
+security_shield_check();
 flood_check();
+
+require_once FD_INC . '/blocklist.php';
+require_once FD_INC . '/mailblock.php';
+
+/* The IP blocklist: a listed address gets a 403 on the public site (the back office stays reachable). */
+blocklist_guard_site();
 
 /*
  * The holding page: once the operator switches it on, every visitor (except the back office, which keeps
@@ -134,6 +157,7 @@ require_once FD_INC . '/anyns.php';
 require_once FD_INC . '/vcci.php';
 /* vc.ci domain migration (read-only against the vc.ci database) */
 require_once FD_INC . '/vcci-migrate.php';
+require_once FD_INC . '/nodeloc.php';
 
 /* record type matrix and developer gating */
 require_once FD_INC . '/record-types.php';
@@ -152,6 +176,8 @@ require_once FD_INC . '/retired.php';
 require_once FD_INC . '/admin-lang.php';
 require_once FD_INC . '/faq.php';
 require_once FD_INC . '/invites.php';
+require_once FD_INC . '/claims.php';
+require_once FD_INC . '/blocklist.php';
 require_once FD_INC . '/abuse-scan.php';
 // The back office has a language of its own (?lang=zh|en, remembered in the session). Applied here,
 // before any page runs, and only for a request whose script lives under /admin/ - the visitor-facing
@@ -160,3 +186,6 @@ if (isset($_SERVER['SCRIPT_NAME'])
     && str_contains(str_replace('\\', '/', (string)$_SERVER['SCRIPT_NAME']), '/admin/')) {
     admin_lang_apply();
 }
+require_once FD_INC . '/account-ban.php';
+require_once FD_INC . '/abuse-robot.php';
+require_once FD_INC . '/welcome-vouchers.php';

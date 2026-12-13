@@ -54,7 +54,9 @@ if ($action === 'start' || $action === 'link') {
         redirect('github.php?action=link');
     }
 
-    $returnTo = $action === 'link' ? url('account/profile.php') : url('account/index.php');
+    $returnTo = $action === 'link'
+        ? (trim((string)($_GET['return'] ?? '')) === 'upgrade' ? url('account/upgrade.php') : url('account/profile.php'))
+        : url('account/index.php');
     redirect(github_start_url($returnTo));
 }
 
@@ -94,6 +96,20 @@ if (!$profile['ok']) {
     redirect('login.php');
 }
 
+/* The GitHub account must be old enough before it can link or sign in (see github_min_age_years). */
+if (!github_age_ok((array)$profile['data'])) {
+    $created = github_created_at((array)$profile['data']);
+    log_action('github_failed', 'user', null,
+        'GitHub ' . (string)($profile['data']['login'] ?? '') . ' is younger than ' . github_min_age_years() . ' years (created ' . $created . ')');
+    flash(is_zh()
+        ? '这个 GitHub 账户创建于 ' . ($created !== '' ? $created : '未知日期') . '，未满 '
+            . github_min_age_years() . ' 年，不能绑定或用于登录。'
+        : 'This GitHub account was created on ' . ($created !== '' ? $created : 'an unknown date')
+            . ' and is younger than ' . github_min_age_years() . ' years, so it cannot be linked or used to sign in.',
+        'error');
+    redirect(current_user() === null ? 'login.php' : 'account/connections.php');
+}
+
 $githubId = (string)($profile['data']['id'] ?? '');
 $login    = (string)($profile['data']['login'] ?? '');
 if ($githubId === '') {
@@ -105,7 +121,10 @@ if ($githubId === '') {
 $emails = github_api('/user/emails', $token['token']);
 $email  = $emails['ok'] ? github_verified_email((array)$emails['data']) : '';
 
-// The token has done its job; it is not stored anywhere.
+/* The token is kept (encrypted) so the permanent-quota check can later ask GitHub whether this
+ * account starred the repository - the stargazer list itself is only visible to the repository's
+ * admins and collaborators since July 2026. */
+$githubToken = (string)$token['token'];
 unset($token);
 
 $signedIn = current_user();
@@ -115,6 +134,8 @@ $signedIn = current_user();
 if ($signedIn !== null) {
     $back = github_return_target();
     if ((string)($signedIn['github_id'] ?? '') === $githubId) {
+        // Refresh the stored token: accounts linked before this release need it for the quota check.
+        github_store_user_token((int)$signedIn['id'], $githubToken);
         flash(t('account.github_already_linked', $login), 'info');
         redirect($back);
     }
@@ -127,6 +148,7 @@ if ($signedIn !== null) {
         flash(t('val.github_taken'), 'error');
         redirect($back);
     }
+    github_store_user_token((int)$signedIn['id'], $githubToken);
 
     flash(t('account.github_linked_ok', $login), 'ok');
     redirect($back);
@@ -142,6 +164,7 @@ if ($user === null && $email !== '') {
     if ($candidate !== null && user_by_github($githubId) === null
         && trim((string)($candidate['github_id'] ?? '')) === '') {
         if (github_link_user((int)$candidate['id'], $githubId, $login)) {
+            github_store_user_token((int)$candidate['id'], $githubToken);
             $user = db_one('SELECT * FROM users WHERE id = ?', [(int)$candidate['id']]);
         }
     }
@@ -165,6 +188,7 @@ if ($user === null) {
         redirect('register.php');
     }
     $user = $created['user'];
+    github_store_user_token((int)$user['id'], $githubToken);
     user_sign_in($user);
     flash(t('account.github_welcome', $login, (string)$user['username']), 'ok');
     redirect(github_return_target());
@@ -182,6 +206,7 @@ if ((string)$user['status'] !== 'active') {
     redirect('login.php');
 }
 
+github_store_user_token((int)$user['id'], $githubToken);
 user_sign_in($user);
 flash(t('account.github_signed_in', (string)$user['username']), 'ok');
 redirect(github_return_target());

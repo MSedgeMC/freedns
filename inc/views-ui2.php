@@ -66,6 +66,8 @@ function ui2_topbar(string $siteTitle, string $nav): string
         . '<input type="checkbox" id="ui2-nav-toggle" class="ui2-toggle" aria-label="' . h($menu) . '">'
         . '<label for="ui2-nav-toggle" class="ui2-burger" aria-hidden="true">' . h($menu) . '</label>'
         . '<label for="ui2-nav-toggle" class="ui2-scrim" aria-hidden="true"></label>'
+        . '<a class="ui2-back-modern" href="' . h(url('index.php?ui=vc')) . '">'
+        . h(function_exists('is_zh') && is_zh() ? '← 现代界面' : '← Modern UI') . "</a>\n"
         . '<nav class="ui2-nav" aria-label="' . h($menu) . '">' . $nav . "</nav>\n"
         . "</div></header>\n"
         // Reading progress for browsers that cannot do it in CSS (scroll-driven animations). Nothing depends on it.
@@ -81,25 +83,32 @@ function ui2_banner(): string
     $zh  = function_exists('lang') && is_zh();
     $out = '';
 
-    // Visitors cannot switch (the registry default applies to them), so only a holder gets the way back.
+    /* The way back to the Modern UI, for every visitor: this skin is now the older one, so the link has to
+     * work without a session too. */
+    $out .= '<p class="ui2-flag">'
+        . '<a href="' . h(url('index.php?ui=vc')) . '">'
+        . h($zh ? '← 返回现代界面（Modern UI）' : '← Back to the Modern UI') . '</a>'
+        . '</p>';
+
+    // Signed-in holders get the switch on the console page as well.
     if (function_exists('current_user') && current_user() !== null) {
         $out .= '<p class="ui2-flag">'
-            . h($zh ? '新版界面 2.0（实验）· 出现问题请及时反馈' : 'New interface 2.0 (experimental) · please report problems')
-            . ' &middot; <a href="' . h(url('account/theme.php?back=1')) . '">'
-            . h($zh ? '一键回到旧版' : 'back to the classic look') . '</a> &middot; <a href="'
-            . h(url('experimental.php')) . '">' . h($zh ? '说明' : 'what this means') . "</a></p>\n";
+            . h($zh ? 'UI2-old（旧版界面）· 出现问题请及时反馈' : 'UI2-old · please report any problem')
+            . ' &middot; <a href="' . h(url('account/theme.php')) . '">'
+            . h($zh ? '切换界面' : 'switch interface') . '</a></p>';
     }
 
-    // 2.0 only has English and Simplified Chinese; the other languages fall back to English on purpose.
+    // UI2-old only has English and Simplified Chinese; the other languages fall back to English.
     if (!in_array(lang(), ['en', 'zh'], true)) {
         $note = [
-            'zh-hant' => '新版介面 2.0 目前只支援英文與簡體中文，本頁其餘內容將以英文顯示。',
-            'ja'      => '新インターフェース 2.0 は現在、英語と簡体字中国語のみ対応しています。このページの残りは英語で表示されます。',
-            'ko'      => '새 인터페이스 2.0은 현재 영어와 중국어 간체만 지원합니다. 이 페이지의 나머지는 영어로 표시됩니다.',
-            'ms'      => 'Antara muka baharu 2.0 kini hanya menyokong bahasa Inggeris dan Cina Ringkas; '
-                       . 'selebihnya halaman ini dipaparkan dalam bahasa Inggeris.',
-        ][lang()] ?? 'New interface 2.0 currently supports English and Simplified Chinese only; the rest of this page is shown in English.';
-        $out .= '<p class="ui2-support" lang="' . h(lang()) . '">' . h($note) . "</p>\n";
+            'zh-hant' => 'UI2-old 目前只支援英文與簡體中文，本頁其餘內容將以英文顯示。',
+            'ja'      => 'UI2-old は現在、英語と簡体字中国語のみ対応しています。このページの残りは英語で表示されます。',
+            'ko'      => 'UI2-old은 현재 영어와 중국어 간체만 지원합니다. 이 페이지의 나머지는 영어로 표시됩니다.',
+            'ms'      => 'UI2-old kini hanya menyokong bahasa Inggeris dan Cina Ringkas; selebihnya halaman ini '
+                       . 'dipaparkan dalam bahasa Inggeris.',
+        ][lang()] ?? 'UI2-old currently supports English and Simplified Chinese only; the rest of this page is '
+                   . 'shown in English.';
+        $out .= '<p class="ui2-flag ui2-flag-note">' . h($note) . '</p>';
     }
 
     return $out;
@@ -131,12 +140,12 @@ function ui2_console_rail(): string
             ['security', $zh ? '两步验证' : 'Two-factor'],
             ['api', $zh ? 'API 密钥' : 'API tokens'],
             ['apps', $zh ? '开放平台' : 'Open platform'],
+            ['upgrade', $zh ? '永久配额' : 'Permanent quota'],
             ['theme', $zh ? '界面' : 'Interface'],
             ['close', $zh ? '数据与注销' : 'Data & closing'],
         ]],
         [$zh ? '更多' : 'More', [
             ['shop', $zh ? '商店' : 'Shop'],
-            ['bonus', $zh ? '额外配额' : 'Extra quota'],
             ['servers', $zh ? '云服务器' : 'Servers'],
             ['market', $zh ? '市场' : 'Market'],
         ]],

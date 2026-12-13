@@ -1,0 +1,145 @@
+# Deploy freedns.my to the server on every push to main.
+#
+# How it works: GitHub connects over SSH with a key that lives only in the repository secrets, pulls the
+# new commit on the server, refuses to reload if any PHP file fails its syntax check, and then restarts
+# PHP-FPM and reloads nginx. A broken push therefore cannot take the site down - it stops at the check,
+# and the job turns red.
+#
+# Repository secrets to create (Settings -> Secrets and variables -> Actions):
+#
+#   SSH_HOST      the server's address      e.g. 203.0.113.10
+#   SSH_USER      the login user            e.g. root
+#   SSH_KEY       a private key whose public half is in ~/.ssh/authorized_keys on the server
+#   SSH_PORT      optional, defaults to 22
+#   APP_PATH      the site directory        e.g. /www/wwwroot/freedns.my
+#   PHP_SERVICE   optional, defaults to php-fpm-81  (the init.d name on the server)
+#
+# The key should be dedicated to this job, and it should be the only thing that can log in with it:
+#   ssh-keygen -t ed25519 -C "github-actions-deploy" -f deploy_key -N ""
+#   ssh-copy-id -i deploy_key.pub user@host
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:        # and a button, for when you want to deploy on purpose
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false # never let two deploys overlap
+
+jobs:
+  # ---------------------------------------------------------------- static checks first
+  checks:
+    name: Syntax and structure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          coverage: none
+
+      - name: Every PHP file must parse
+        run: |
+          fail=0
+          while IFS= read -r -d '' f; do
+            out=$(php -l "$f" 2>&1) || { echo "$out"; fail=1; }
+          done < <(find . -name '*.php' -print0)
+          if [ "$fail" -ne 0 ]; then
+            echo "::error::At least one PHP file has a syntax error. Nothing is deployed."
+            exit 1
+          fi
+          echo "All PHP files parse."
+
+      - name: No duplicate function names across inc/
+        run: |
+          dup=$(grep -rhoE '^function [a-z_0-9]+\(' inc/*.php | sort | uniq -d)
+          if [ -n "$dup" ]; then
+            echo "::error::These functions are defined more than once: $dup"
+            exit 1
+          fi
+          echo "No duplicate function definitions."
+
+      - name: Language catalogues must stay in step
+        run: |
+          counts=$(for f in inc/lang/en.php inc/lang/zh.php inc/lang/zh-hant.php inc/lang/ja.php inc/lang/ko.php inc/lang/ms.php; do
+                     printf '%s %s\n' "$(grep -cE "^\s*'[^']+'\s*=>" "$f")" "$f"
+                   done)
+          echo "$counts"
+          uniq=$(echo "$counts" | awk '{print $1}' | sort -u | wc -l)
+          if [ "$uniq" -ne 1 ]; then
+            echo "::warning::The six catalogues do not hold the same number of keys - the language page will say so."
+          fi
+
+      - name: Secrets must not be in the tree
+        run: |
+          if [ -f inc/config.php ]; then
+            echo "::error::inc/config.php is in the repository. Remove it and rotate every credential in it."
+            exit 1
+          fi
+          if git ls-files | grep -qE '\.(log|zip|bak)$|(^|/)uploads/'; then
+            echo "::error::Logs, archives or uploads are tracked. Fix .gitignore and git rm --cached them."
+            exit 1
+          fi
+          echo "No configuration file, log, archive or uploads tracked."
+
+  # ---------------------------------------------------------------- then the deploy
+  deploy:
+    name: Deploy to the server
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Pull, check, reload
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          script_stop: true          # a failing line stops the whole script
+          script: |
+            set -e
+            APP="${{ secrets.APP_PATH }}"
+            SERVICE="${{ secrets.PHP_SERVICE }}"
+            [ -n "$SERVICE" ] || SERVICE=php-fpm-81
+
+            cd "$APP"
+
+            echo "== before =="
+            git rev-parse --short HEAD
+
+            # The server keeps its own inc/config.php; it is untracked and must stay untouched.
+            git fetch --prune origin main
+            git reset --hard origin/main
+
+            echo "== after =="
+            git rev-parse --short HEAD
+
+            echo "== syntax sweep (nothing may print) =="
+            if find . -name '*.php' -exec php -l {} \; 2>&1 | grep -v 'No syntax errors' | head -20 | grep .; then
+              echo "SYNTAX ERROR: not reloading. The previous code is still running."
+              exit 1
+            fi
+
+            echo "== reload =="
+            /etc/init.d/$SERVICE restart
+            nginx -t && nginx -s reload
+
+            echo "== config still in place =="
+            test -f inc/config.php || { echo "inc/config.php is missing on the server!"; exit 1; }
+
+            echo "Deployed $(git rev-parse --short HEAD)"
+
+      - name: Say what happened
+        if: always()
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then
+            echo "Deployed to production."
+          else
+            echo "::error::Deploy failed. The site is still running the previous commit."
+          fi

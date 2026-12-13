@@ -28,6 +28,14 @@ if (!$ready) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
 
+    if ((string)($_POST['action'] ?? '') === 'robot_ignore') {
+        $flagId = (int)($_POST['flag_id'] ?? 0);
+        db_query("UPDATE abuse_robot_flags SET status = 'ignored' WHERE id = ?", [$flagId]);
+        log_action('abuse_robot_flag_ignored', 'user', null, 'flag #' . $flagId);
+        flash('Robot flag ignored.', 'ok');
+        redirect('abuse.php');
+    }
+
     $id     = (int)($_POST['id'] ?? 0);
     $status = strtolower((string)($_POST['status'] ?? 'resolved'));
     $note   = trim((string)($_POST['note'] ?? ''));
@@ -50,6 +58,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $open   = db_all("SELECT * FROM abuse_reports WHERE status = 'open' ORDER BY id ASC LIMIT 200");
 $closed = db_all("SELECT * FROM abuse_reports WHERE status <> 'open' ORDER BY id DESC LIMIT 50");
+$robotFlags = function_exists('abuse_robot_flags_ready') && abuse_robot_flags_ready()
+    ? (db_all("SELECT * FROM abuse_robot_flags WHERE status = 'open' ORDER BY id DESC LIMIT 200") ?: [])
+    : [];
 
 page_header('Abuse reports');
 ?>
@@ -106,6 +117,35 @@ under <a href="domains.php">Domains</a>.
     <td class="small"><?= h((string)($row['note'] ?? '')) ?></td>
     <td class="small"><?= h((string)($row['decided_by'] ?? '')) ?></td>
     <td class="small"><?= h((string)$row['updated_at']) ?></td>
+  </tr>
+  <?php endforeach; ?>
+</table>
+<?php endif; ?>
+
+<h2>Robot review flags (<?= count($robotFlags) ?>)</h2>
+<p class="hint">The abuse robot bans on scanner hits and open reports automatically. These are only review
+signals: repeated prefixes, vague application reasons and NSFW wording in the reason.</p>
+<?php if ($robotFlags === []): ?>
+<p>No robot flags right now.</p>
+<?php else: ?>
+<table>
+  <tr><th>#</th><th>When</th><th>Kind</th><th>User</th><th>Domain</th><th>Detail</th><th></th></tr>
+  <?php foreach ($robotFlags as $flag): ?>
+  <tr>
+    <td><?= (int)$flag['id'] ?></td>
+    <td class="small"><?= h((string)$flag['created_at']) ?></td>
+    <td><?= h((string)$flag['kind']) ?></td>
+    <td><?= (int)$flag['user_id'] ?></td>
+    <td><?= (int)$flag['domain_id'] ?: '-' ?></td>
+    <td class="small"><?= h((string)$flag['detail']) ?></td>
+    <td>
+      <form class="inline" method="post" action="abuse.php">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="robot_ignore">
+        <input type="hidden" name="flag_id" value="<?= (int)$flag['id'] ?>">
+        <input type="submit" value="Ignore">
+      </form>
+    </td>
   </tr>
   <?php endforeach; ?>
 </table>

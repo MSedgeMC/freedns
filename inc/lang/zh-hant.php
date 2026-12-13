@@ -1268,6 +1268,19 @@ $over = [
     'mail.user_reset_intro'   => '有人為你的帳號申請了重設密碼。開啟下面的連結設定新密碼：',
     'mail.user_reset_expire'  => '該連結有效期為兩小時。',
     'mail.user_reset_ignore'  => '如果不是你本人的操作，忽略本郵件即可，密碼不會改變。',
+    'change.updated_live'   => '記錄已儲存，並且立即生效。',
+    'manage.submitted_title' => '記錄已儲存，已經生效。',    'manage.active_notice'  => '送出後會整套取代記錄：立即儲存、立即發布，沒有審核流程。',
+    'manage.hint_review'    => '修改立即生效——沒有審核流程。',
+    'manage.note_label'     => '備註（選填）',
+    'manage.submit'         => '儲存記錄',
+    'manage.can_2'          => '修改已生效網域的記錄（立即生效）；',
+    'manage.queued_notice'  => '你在 %s 送出過一次變更。下面的表單以它為起點；再次儲存會覆蓋它。',
+    'manage.pending_notice' => '這個網域還沒生效，所以尚未對外發布。這裡的修改會立即儲存。',
+    'status.change_title'   => '記錄變更',
+    'status.change_text'    => '你在 %s 送出過一次記錄變更。',    'val.dup_race'         => '域名 %s 在你提交的同時剛被別人申請了，請換一個名字。',
+    'val.request_failed'   => '這次提交沒能儲存，請稍後一分鐘再試。',
+    'val.publish_failed'   => '網域 %s 無法發布——服務商拒絕了它，所以這次申請沒有通過。請換一個名字，或聯絡我們。',
+    'val.name_forbidden'   => '前綴「%s」被網域服務商保留，無法註冊。請換一個名字。',
 ];
 
 return array_merge($base, $over);

@@ -194,6 +194,11 @@ function github_api(string $path, string $token): array
 
     $data = json_decode((string)$body, true);
     if (!is_array($data)) {
+        /* GET /user/starred/{owner}/{repo} answers 204 No Content when the account HAS starred; there is
+           no body to decode, so a 2xx empty answer is success, not a malformed JSON error. */
+        if ($code >= 200 && $code < 300 && trim((string)$body) === '') {
+            return ['ok' => true, 'status' => $code, 'data' => [], 'error' => ''];
+        }
         return ['ok' => false, 'status' => $code, 'data' => [], 'error' => 'GitHub answered something that is not JSON.'];
     }
     if ($code >= 400) {
@@ -713,4 +718,199 @@ function star_bonus_claim(array $user): array
     unset($GLOBALS['FD_CURRENT_USER']);
 
     return ['ok' => true, 'error' => '', 'amount' => $amount];
+}
+
+
+/* ------------------------------------------------------- account age */
+
+/**
+ * How old a GitHub account must be before it may be linked or used to sign in.
+ *
+ * A fresh GitHub account is free to create, so without a floor the console could be entered with one;
+ * two years is the rule the operator asked for. 0 switches the rule off.
+ */
+function github_min_age_years(): int
+{
+    return max(0, min(20, (int)setting('github_min_age_years', '1')));
+}
+
+/** The "created_at" GitHub reports for the account (the /user payload has it with the read:user scope). */
+function github_created_at(array $profile): string
+{
+    $raw = trim((string)($profile['created_at'] ?? ''));
+    if ($raw === '') {
+        return '';
+    }
+    $ts = strtotime($raw);
+
+    return $ts === false ? '' : date('Y-m-d', $ts);
+}
+
+/** Is the account old enough? An unreadable date counts as "no". */
+function github_age_ok(array $profile): bool
+{
+    $years = github_min_age_years();
+    if ($years <= 0) {
+        return true;
+    }
+    $created = github_created_at($profile);
+    if ($created === '') {
+        return false;
+    }
+    $ts = strtotime($created);
+    if ($ts === false) {
+        return false;
+    }
+
+    return $ts <= strtotime('-' . $years . ' years');
+}
+
+/** A sentence an operator can act on, used in the error message. */
+function github_age_requirement_text(): string
+{
+    $years = github_min_age_years();
+    if (is_zh()) {
+        return 'GitHub 账户需要满 ' . $years . ' 年才能绑定或用于登录（你的账户创建于 '
+            . '—），请换一个账户或稍后再试。';
+    }
+
+    return 'The GitHub account must be at least ' . $years . ' years old to be linked or used to sign in.';
+}
+
+
+/* ------------------------------------------------------------------ *
+ * The GitHub token of one account                                     *
+ *                                                                     *
+ * GitHub stopped returning the stargazer list to anybody except the   *
+ * repository's admins and collaborators (July 2026), so "is this     *
+ * account among the stargazers" cannot be answered with a server     *
+ * token any more. What CAN be answered is "did this account star the *
+ * repository": GET /user/starred/{owner}/{repo} with the token that  *
+ * account granted when it linked GitHub. That token is stored         *
+ * encrypted, only used for this one check, and replaced every time    *
+ * the account signs in with GitHub again.                             *
+ * ------------------------------------------------------------------ */
+
+/** True when the users table carries the token column. */
+function github_user_token_ready(): bool
+{
+    if (isset($GLOBALS['FD_GITHUB_TOKEN_COL'])) {
+        return (bool)$GLOBALS['FD_GITHUB_TOKEN_COL'];
+    }
+
+    $ready = false;
+    try {
+        $ready = users_table_ready() && db_one("SHOW COLUMNS FROM users LIKE 'github_token'") !== null;
+    } catch (Throwable $e) {
+        $ready = false;
+    }
+    $GLOBALS['FD_GITHUB_TOKEN_COL'] = $ready;
+
+    return $ready;
+}
+
+/** The key the token is encrypted with; generated on first use, kept in the settings. */
+function github_token_secret(): string
+{
+    $secret = trim((string)setting('github_token_secret', ''));
+    if ($secret === '') {
+        $secret = bin2hex(random_bytes(32));
+        set_setting('github_token_secret', $secret);
+    }
+
+    return $secret;
+}
+
+function github_token_encrypt(string $plain): string
+{
+    if ($plain === '') {
+        return '';
+    }
+    $key = hash('sha256', github_token_secret(), true);
+    $iv  = random_bytes(12);
+    $tag = '';
+    $cipher = openssl_encrypt($plain, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag);
+    if ($cipher === false) {
+        return '';
+    }
+
+    return base64_encode($iv . $tag . $cipher);
+}
+
+function github_token_decrypt(string $stored): string
+{
+    if ($stored === '') {
+        return '';
+    }
+    $raw = base64_decode($stored, true);
+    if ($raw === false || strlen($raw) < 28) {
+        return '';
+    }
+    $iv     = substr($raw, 0, 12);
+    $tag    = substr($raw, 12, 16);
+    $cipher = substr($raw, 28);
+    $key    = hash('sha256', github_token_secret(), true);
+    $plain  = openssl_decrypt($cipher, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag);
+
+    return $plain === false ? '' : (string)$plain;
+}
+
+/** Stores the access token of the account (replacing any older one). */
+function github_store_user_token(int $userId, string $token): bool
+{
+    if (!github_user_token_ready() || $userId <= 0 || trim($token) === '') {
+        return false;
+    }
+    $encrypted = github_token_encrypt(trim($token));
+    if ($encrypted === '') {
+        return false;
+    }
+    db_query('UPDATE users SET github_token = ? WHERE id = ?', [$encrypted, $userId]);
+
+    return true;
+}
+
+/** The decrypted token of one account, or '' when there is none (e.g. linked before this release). */
+function github_user_token(array $user): string
+{
+    if (!github_user_token_ready()) {
+        return '';
+    }
+    $stored = trim((string)($user['github_token'] ?? ''));
+    if ($stored === '') {
+        return '';
+    }
+
+    return github_token_decrypt($stored);
+}
+
+/**
+ * Asks GitHub, with the account's own token, whether that GitHub account starred the registry repository.
+ *
+ * @return array{ok: bool, starred: bool, error: string, http: int}
+ */
+function github_current_user_star(array $user): array
+{
+    $token = github_user_token($user);
+    if ($token === '') {
+        return ['ok' => false, 'starred' => false, 'error' => 'token_missing', 'http' => 0];
+    }
+
+    $repo = function_exists('upgrade_repo')
+        ? upgrade_repo()
+        : (star_bonus_repo() !== '' ? star_bonus_repo() : 'freedns-my/freedns');
+
+    $answer = github_api('/user/starred/' . $repo, $token);
+    if (!empty($answer['ok'])) {
+        /* 204 would be "no content"; github_api treats any 2xx as ok. */
+        return ['ok' => true, 'starred' => true, 'error' => '', 'http' => (int)$answer['status']];
+    }
+    if ((int)$answer['status'] === 404) {
+        return ['ok' => true, 'starred' => false, 'error' => '', 'http' => 404];
+    }
+    if ((int)$answer['status'] === 401) {
+        return ['ok' => false, 'starred' => false, 'error' => 'token_revoked', 'http' => 401];
+    }
+
+    return ['ok' => false, 'starred' => false, 'error' => (string)$answer['error'], 'http' => (int)$answer['status']];
 }

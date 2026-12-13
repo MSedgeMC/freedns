@@ -9,7 +9,7 @@ declare(strict_types=1);
  *   * opens nothing without the OPERATOR MASTER PASSWORD, and a single message can carry its own password
  *     on top - both are stored as hashes only, so a copy of the database does not open anything;
  *   * losing a password does not hand out a new one: the reset link is mailed to postmaster@freedns.my
- *     ONLY, while the second address (3008@live.cn by default) gets a notice WITHOUT the link. Anyone who
+ *     ONLY, while the second address (admin@example.com by default) gets a notice WITHOUT the link. Anyone who
  *     steals an admin session still cannot reset a password, because they cannot read that mailbox;
  *   * keeps the result of the content check next to the message, so "dangerous" messages can be held for a
  *     human instead of being forwarded.
@@ -44,7 +44,7 @@ function mailvault_postmaster(): string
 
 function mailvault_notify_address(): string
 {
-    return trim((string)setting('mail_vault_notify', '3008@live.cn'));
+    return trim((string)setting('mail_vault_notify', 'admin@example.com'));
 }
 
 /* ------------------------------------------------------------------ *

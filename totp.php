@@ -25,11 +25,19 @@ $errors = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
 
-    if (!totp_verify($secret, (string)($_POST['code'] ?? ''))) {
+    $submittedCode = trim((string)($_POST['code'] ?? ''));
+    $viaRecovery = false;
+    $ok = totp_verify($secret, $submittedCode);
+    if (!$ok && $kind === 'user' && function_exists('totp_recovery_consume')) {
+        $viaRecovery = totp_recovery_consume((int)$who['id'], $submittedCode);
+        $ok = $viaRecovery;
+    }
+    if (!$ok) {
         $errors[] = t('totp.ask_bad');
         log_action('totp_failed', $kind, (int)$who['id'], 'Wrong second factor');
     } else {
-        log_action('totp_passed', $kind, (int)$who['id'], 'Second factor accepted');
+        log_action('totp_passed', $kind, (int)$who['id'],
+            $viaRecovery ? 'Recovery code accepted' : 'Second factor accepted');
         totp_pending_clear();
 
         if ($kind === 'admin') {
@@ -49,8 +57,11 @@ page_header(t('totp.ask'));
 <form method="post" action="<?= h(url('totp.php')) ?>">
 <?= csrf_field() ?>
 <label for="code"><?= h(t('totp.code')) ?></label>
-<input type="text" id="code" name="code" maxlength="6" inputmode="numeric" autocomplete="one-time-code"
+<input type="text" id="code" name="code" maxlength="32" autocomplete="one-time-code"
        value="" required>
+<p class="hint"><?= h(function_exists('is_zh') && is_zh()
+    ? '可以输入验证器上的 6 位验证码，或之前保存的一次性恢复码。'
+    : 'Enter the 6-digit authenticator code or one of your saved one-time recovery codes.') ?></p>
 <p><input type="submit" value="<?= h(t('totp.ask_submit')) ?>"></p>
 </form>
 

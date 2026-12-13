@@ -192,6 +192,26 @@ function ns_apply(array $domain, string $nameservers, string $glue): array
         return ['ok' => false, 'error' => t('val.ns_provider', publish_provider_label($nsProvider))];
     }
     // The delegation itself, in the shape the publishing layer expects.
+    /* A name keeps working only if the provider accepts the new NS set. It refuses any write to a name that
+     * still carries a conflicting record - most often the CNAME the registry itself pushed while the name was
+     * proxied - so those apex records are removed first. Records on sub-names are left alone. */
+    $nsClean = function_exists('dnshe_records_of_subdomain') && publish_provider($zone) === 'dnshe'
+        ? dnshe_records_of_subdomain((int)($domain['provider_ref'] ?? 0), $zone, dnshe_label($name, $zone))
+        : ['ok' => false, 'records' => []];
+    if (!empty($nsClean['ok'])) {
+        foreach ((array)($nsClean['records'] ?? []) as $row) {
+            $rowName = strtolower((string)($row['name'] ?? ''));
+            $rowType = strtoupper((string)($row['type'] ?? ''));
+            if ($rowType === 'NS' || ($rowName !== '@' && $rowName !== '')) {
+                continue;
+            }
+            $gone = dnshe_request('dns_records', 'delete', ['id' => (int)($row['id'] ?? 0)], 'POST', $zone);
+            log_action('ns_apex_cleared', 'domain', $domainId, $rowType . ' ' . (string)($row['content'] ?? '')
+                . ': ' . (!empty($gone['ok']) ? 'deleted' : 'failed'));
+            usleep(200000);
+        }
+    }
+
     $records = [];
     foreach (preg_split('/[\r\n]+/', $nameservers) ?: [] as $host) {
         $host = trim($host);
@@ -250,10 +270,140 @@ function ns_clear(array $domain): array
         return ['ok' => false, 'error' => $sync['error']];
     }
 
+    /* DNSHE cannot be told about the name itself through its API: it prefixes the sub-domain label, and
+     * "@" is refused with a 403, so a delegation written here would be recorded locally and never reach the
+     * zone. Say so instead of reporting a success that does not exist. */
+    if (publish_provider($zone) === 'dnshe' && function_exists('dnshe_name_records')) {
+        $remote = dnshe_name_records($zone, $name);
+        $have   = 0;
+        foreach ((array)($remote['records'] ?? []) as $row) {
+            if (strtoupper((string)($row['type'] ?? '')) === 'NS') {
+                $have++;
+            }
+        }
+        if ($have === 0) {
+            log_action('ns_delegation_not_written', 'domain', $domainId, $zone . ': ' . $name);
+
+            return [
+                'ok'    => false,
+                'error' => t(
+                    'val.ns_provider_manual',
+                    'DNSHE 的接口无法在域名本身写记录，所以委派没有真正生效。本地已保存，但需要你到 DNSHE 面板手动把 NS 改成这些地址；或者改用 Cloudflare / Spaceship 后缀的域名。'
+                ),
+            ];
+        }
+    }
+
     publish_forget_mapping($domainId);
     db_query('UPDATE domains SET delegated = 0, nameservers = NULL, glue = NULL, updated_at = NOW() WHERE id = ?',
         [$domainId]);
     log_action('ns_delegation_removed', 'domain', $domainId, $name . ' answers through this registry again');
 
     return ['ok' => true, 'error' => ''];
+}
+
+
+/**
+ * The authoritative name servers of a suffix: what the parent zone delegates it to.
+ *
+ * That is exactly what the holder sees as "the provider's name servers": pvf.cc is served by
+ * ns1.freedns.my / ns2.freedns.my, kz.ci by DNSHE's a.ns.dnshe.org / b.ns.dnshe.org, a Cloudflare
+ * suffix by its Cloudflare pair, and so on. The answer is resolved from DNS, so a provider changing
+ * its name servers does not need a code change; a small provider fallback covers a resolver hiccup.
+ *
+ * @return string[] lower-case host names, sorted
+ */
+function ns_zone_default_servers(string $zoneName): array
+{
+    static $cache = [];
+    $zone = strtolower(trim($zoneName, " \t."));
+    if ($zone === '') {
+        return [];
+    }
+    if (isset($cache[$zone])) {
+        return $cache[$zone];
+    }
+
+    /* vc.ci is a special case: its parent zone is delegated to DNSHE's own resolver names, not to the
+     * generic ns.dnshe.org pair, and the holder asked for those two explicitly. */
+    $forced = [
+        'vc.ci' => ['ns1.dnshe.org', 'ns2.dnshe.org'],
+    ];
+    if (isset($forced[$zone])) {
+        $cache[$zone] = $forced[$zone];
+
+        return $cache[$zone];
+    }
+
+    $found = [];
+    if (function_exists('dns_get_record')) {
+        $rows = @dns_get_record($zone, DNS_NS);
+        if (is_array($rows)) {
+            foreach ($rows as $row) {
+                $host = rtrim(strtolower((string)($row['target'] ?? '')), '.');
+                if ($host !== '' && str_contains($host, '.')) {
+                    $found[$host] = true;
+                }
+            }
+        }
+    }
+
+    if ($found === []) {
+        $provider = function_exists('publish_provider') ? (string)publish_provider($zone) : '';
+        $byProvider = [
+            'dnshe'      => ['a.ns.dnshe.org', 'b.ns.dnshe.org'],
+            'spaceship'  => ['launch1.spaceship.net', 'launch2.spaceship.net'],
+            'anyns'      => ['ns1.freedns.my', 'ns2.freedns.my'],
+        ];
+        if ($zone === 'pvf.cc') {
+            $byProvider['anyns'] = ['ns1.freedns.my', 'ns2.freedns.my'];
+        }
+        foreach (($byProvider[$provider] ?? []) as $host) {
+            $found[$host] = true;
+        }
+    }
+
+    $list = array_keys($found);
+    sort($list, SORT_STRING);
+    $cache[$zone] = $list;
+
+    return $list;
+}
+
+/** What the name actually resolves through: the custom delegation, or the suffix's provider set. */
+function ns_effective_of_domain(array $domain): array
+{
+    if (ns_domain_delegated((int)($domain['id'] ?? 0))) {
+        return ns_of_domain($domain);
+    }
+
+    return ns_zone_default_servers((string)($domain['zone'] ?? ''));
+}
+
+/**
+ * Human-readable DNS service behind a suffix. The database provider is only the fallback: pvf.cc is
+ * published through DNSHE's API but resolves through ns1.freedns.my / ns2.freedns.my, so the answer
+ * follows the actual name servers the suffix delegates to.
+ */
+function ns_zone_provider_label(string $zoneName): string
+{
+    $known = [
+        'freedns.my'     => 'FreeDNS',
+        'dnshe.org'      => 'DNSHE',
+        'cloudflare.com' => 'Cloudflare',
+        'spaceship.net'  => 'Spaceship',
+    ];
+    foreach (ns_zone_default_servers($zoneName) as $host) {
+        foreach ($known as $suffix => $label) {
+            if ($host === $suffix || str_ends_with($host, '.' . $suffix)) {
+                return $label;
+            }
+        }
+    }
+
+    if (!function_exists('publish_provider')) {
+        return '';
+    }
+
+    return (string)publish_provider_label(publish_provider($zoneName));
 }
