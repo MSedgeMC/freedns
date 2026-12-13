@@ -36,7 +36,6 @@ function nav_admin(): array
         return [
             'index.php'   => 'Dashboard',
             'domains.php' => 'Domains',
-            'changes.php' => 'Changes',
         ];
     }
 
@@ -55,6 +54,11 @@ function nav_admin(): array
         'home-stats.php'       => 'Home page counters',
         'demo-data.php'        => 'Demo names',
         'dnshe-bind.php'       => 'DNSHE name binding',
+        'batch-requests.php'   => 'Name submissions',
+        'email-names.php'      => 'Names by e-mail',
+        'safety.php'           => 'Safety interstitial',
+        'request-alerts.php'   => 'Registration alerts',
+        'names-import.php'     => 'Import names',
         'zones.php'            => 'Zones',
         'reserved.php'         => 'Reserved',
         'nameservers.php'      => 'Name servers',
@@ -63,18 +67,21 @@ function nav_admin(): array
         'bulk.php'             => 'Bulk records',
         'verify.php'           => 'Published records',
         'limits.php'           => 'Rate limits',
-        'changes.php'          => 'Changes',
 
         'users.php'            => 'Users',
         'invites.php'          => 'Invite codes',
+        'invite-send.php'      => 'Send an invitation',
         'verify-users.php'     => 'Unverified users',
         'emails.php'           => 'E-mail export',
         'admins.php'           => 'Administrators',
         'tickets.php'          => 'Tickets',
         'abuse.php'            => 'Abuse',
+        'abuse-scan.php'       => 'Abuse scan',
+        'blocklist.php'        => 'Blocklist',
         'chat.php'             => 'Chat',
 
         'mail.php'             => 'Mail',
+        'mail-accounts.php'    => 'Sending mailboxes',
         'email.php'            => 'Mailboxes',
         'vault.php'            => 'Mail vault',
         'legacy-mail.php'      => 'Legacy mail migration',
@@ -85,7 +92,9 @@ function nav_admin(): array
 
         'finance.php'          => 'About us and the money',
         'ads.php'              => 'Advertising',
-        'shop.php'             => 'Shop',
+        'shop.php'             => 'STAR shop',
+        'redeem-codes.php'     => 'Redeem codes',
+        'messages.php'         => 'Site messages',
         'market.php'           => 'Market',
         'partners.php'         => 'Other registries',
         'reviews.php'          => 'Reviews',
@@ -120,13 +129,13 @@ function nav_admin_groups(): array
 {
     $groups = [
         'Overview' => ['index.php', 'health.php', 'maintenance.php', 'api-maintenance.php', 'cron-key.php'],
-        'Domains'  => ['domains.php', 'dnshe-bind.php', 'stats.php', 'home-stats.php', 'demo-data.php', 'zones.php', 'reserved.php', 'nameservers.php', 'dns.php',
-                       'bulk.php', 'verify.php', 'limits.php', 'changes.php'],
-        'People'   => ['users.php', 'verify-users.php', 'emails.php', 'invites.php', 'admins.php', 'tickets.php', 'abuse.php', 'chat.php'],
-        'Mail'     => ['mail.php', 'email.php', 'vault.php', 'legacy-mail.php', 'forward-requests.php'],
+        'Domains'  => ['domains.php', 'safety.php', 'request-alerts.php', 'email-names.php', 'names-import.php', 'batch-requests.php', 'dnshe-bind.php', 'stats.php', 'home-stats.php', 'demo-data.php', 'zones.php', 'reserved.php', 'nameservers.php', 'dns.php',
+                       'bulk.php', 'verify.php', 'limits.php'],
+        'People'   => ['users.php', 'verify-users.php', 'emails.php', 'invites.php', 'invite-send.php', 'blocklist.php', 'abuse-scan.php', 'admins.php', 'tickets.php', 'abuse.php', 'chat.php'],
+        'Mail'     => ['mail.php', 'mail-accounts.php', 'email.php', 'vault.php', 'legacy-mail.php', 'forward-requests.php'],
         'Servers'  => ['servers.php', 'holds.php'],
-        'Money'    => ['finance.php', 'ads.php', 'shop.php', 'market.php', 'partners.php', 'reviews.php'],
-        'Platform' => ['openplatform.php', 'settings.php', 'logs.php', 'export.php', 'ui-browser.php'],
+        'Money'    => ['finance.php', 'ads.php', 'shop.php', 'redeem-codes.php', 'market.php', 'partners.php', 'reviews.php'],
+        'Platform' => ['openplatform.php', 'messages.php', 'settings.php', 'logs.php', 'export.php', 'ui-browser.php'],
         'Extras'   => ['dns-providers.php', 'vcci.php', 'developers.php', 'faq.php', 'faq-i18n.php'],
         'Blog'     => ['/blog/admin/index.php', '/blog/admin/comments.php',
                        '/blog/admin/authors.php', '/blog/admin/message.php'],
@@ -503,41 +512,23 @@ function favicon_links(): string
     $base  = app_base_url();
     $links = [];
 
-    // Only UI2 uses the new brand; keep classic, 1.0 and the back office unchanged.
-    if (theme_is_modern2() && is_file(FD_ROOT . '/icon.jpg')) {
-        $stamp = (int)filemtime(FD_ROOT . '/icon.jpg');
-        $links[] = '<link rel="icon" type="image/jpeg" href="' . h($base . '/icon.jpg?v=' . $stamp) . '">';
-        foreach (['icon.ico' => 'icon', 'icon-192.png' => 'icon', 'icon-180.png' => 'apple-touch-icon'] as $file => $rel) {
-            $path = FD_ROOT . '/' . $file;
-            if (is_file($path)) {
-                $type = $file === 'icon.ico' ? 'image/x-icon' : 'image/png';
-                $links[] = '<link rel="' . $rel . '" type="' . $type . '" href="'
-                    . h($base . '/' . $file . '?v=' . (int)filemtime($path)) . '">';
-            }
-        }
-        return implode("\n", $links);
-    }
-
-    foreach ([
-        'favicon.svg'          => 'image/svg+xml',
-        'favicon.ico'          => null,
-        'favicon-192.png'      => 'image/png',
-        'apple-touch-icon.png' => 'image/png',
-    ] as $file => $type) {
+    /* One brand for every interface: the registry logo, in the sizes browsers and phones ask for.
+     * Every address carries the file's modification time, so replacing an icon takes effect at once:
+     * browsers (and a CDN in front of the site) cache a favicon for a very long time. */
+    $icons = [
+        'favicon.ico'          => ['icon', 'image/x-icon'],
+        'favicon.svg'          => ['icon', 'image/svg+xml'],
+        'favicon-192.png'      => ['icon', 'image/png'],
+        'apple-touch-icon.png' => ['apple-touch-icon', ''],
+    ];
+    foreach ($icons as $file => [$rel, $type]) {
         $path = FD_ROOT . '/' . $file;
         if (!is_file($path)) {
             continue;
         }
-
-        $stamp  = @filemtime($path);
-        $suffix = $stamp === false ? '' : '?v=' . (int)$stamp;
-
-        if ($file === 'apple-touch-icon.png') {
-            $links[] = '<link rel="apple-touch-icon" href="' . h($base . '/' . $file . $suffix) . '">';
-        } else {
-            $links[] = '<link rel="icon" href="' . h($base . '/' . $file . $suffix) . '"'
-                . ($type === null ? ' sizes="any"' : ' type="' . $type . '"') . '>';
-        }
+        $suffix = '?v=' . (int)filemtime($path);
+        $links[] = '<link rel="' . $rel . '"' . ($type === '' ? '' : ' type="' . $type . '"')
+            . ' href="' . h($base . '/' . $file . $suffix) . '">';
     }
 
     if ($links === []) {
@@ -562,9 +553,19 @@ function favicon_links(): string
 /** UI2 brand image; root-relative to the installation, not to the current language. */
 function ui2_logo(): string
 {
-    $path = FD_ROOT . '/icon.jpg';
-    $stamp = is_file($path) ? '?v=' . (int)filemtime($path) : '';
-    return '<img class="ui2-logo" src="' . h(app_base_url() . '/icon.jpg' . $stamp)
+    /* The registry brand: the transparent mark for the card interface's top bar. */
+    $path = FD_ROOT . '/assets/logo.png';
+    $src  = 'assets/logo.png';
+    if (!is_file($path)) {
+        $path = FD_ROOT . '/icon.jpg';
+        $src  = 'icon.jpg';
+    }
+    if (!is_file($path)) {
+        return '';
+    }
+    $stamp = '?v=' . (int)filemtime($path);
+
+    return '<img class="ui2-logo" src="' . h(app_base_url() . '/' . $src . $stamp)
         . '" width="32" height="32" alt="" aria-hidden="true" decoding="async">';
 }
 
@@ -661,17 +662,24 @@ function ui2_console_rail(): string
             ['shared', $zh ? '共享域名' : 'Shared names'],
             ['transfers', $zh ? '域名转移' : 'Transfers'],
         ]],
+        [$zh ? 'AI' : 'AI', [
+            ['https://nun.loc.cc', $zh ? 'AI 中转站（合作）' : 'AI Gateway (partner)', true, 'connections'],
+        ]],
         [$zh ? '账号' : 'Account', [
             ['profile', $zh ? '账号资料' : 'Details'],
+            ['password', $zh ? '密码' : 'Password'],
+            ['messages', $zh ? '站内消息' : 'Messages'],
             ['security', $zh ? '两步验证' : 'Two-factor'],
+            ['connections', $zh ? '关联账户' : 'Linked accounts'],
             ['api', $zh ? 'API 密钥' : 'API tokens'],
             ['apps', $zh ? '开放平台' : 'Open platform'],
+            ['upgrade', $zh ? '永久配额' : 'Permanent quota'],
             ['theme', $zh ? '界面' : 'Interface'],
             ['close', $zh ? '数据与注销' : 'Data & closing'],
         ]],
         [$zh ? '更多' : 'More', [
-            ['shop', $zh ? '商店' : 'Shop'],
-            ['bonus', $zh ? '额外配额' : 'Extra quota'],
+            ['shop', $zh ? 'STAR 商城' : 'STAR shop'],
+            ['redeem', $zh ? '兑换中心' : 'Redeem a code'],
             ['servers', $zh ? '云服务器' : 'Servers'],
             ['market', $zh ? '市场' : 'Market'],
         ]],
@@ -684,9 +692,19 @@ function ui2_console_rail(): string
     $out = '<nav class="ui2-rail" aria-label="' . h($zh ? '控制台' : 'Console') . '">';
     foreach ($groups as [$title, $items]) {
         $out .= '<p class="ui2-rail-h">' . h($title) . '</p>';
-        foreach ($items as [$page, $label]) {
-            $out .= '<a href="' . h(url('account/' . $page . '.php')) . '"'
-                . ($page === $here ? ' aria-current="page"' : '') . '>' . h($label) . '</a>';
+        foreach ($items as $item) {
+            $page = (string)($item[0] ?? '');
+            $label = (string)($item[1] ?? '');
+            $external = !empty($item[2]);
+            $icon = (string)($item[3] ?? '');
+            if ($external) {
+                $out .= '<a href="' . h($page) . '" target="_blank" rel="noopener noreferrer"'
+                    . ' class="ui2-rail-ext"' . ($icon !== '' ? ' data-icon="' . h($icon) . '"' : '') . '>'
+                    . h($label) . '</a>';
+            } else {
+                $out .= '<a href="' . h(url('account/' . $page . '.php')) . '"'
+                    . ($page === $here ? ' aria-current="page"' : '') . '>' . h($label) . '</a>';
+            }
         }
     }
 
@@ -717,8 +735,600 @@ function ui2_feedback(string $contact): string
     return $out . "</p>\n";
 }
 
+/**
+ * The header register.vc.ci wears, for the vc skin: logo on the left, a short menu in the middle, the two
+ * calls to action on the right. It replaces the long link line the other skins print, which is the main
+ * reason the site did not look like its sibling.
+ */
+function vc_site_header(string $siteTitle): string
+{
+    $zh   = function_exists('lang') && is_zh();
+    $user = function_exists('current_user') ? current_user() : null;
+
+    $links = [
+        url('index.php')   => $zh ? '首页' : 'Home',
+        url('domains.php') => $zh ? '域名' : 'Domains',
+        url('account/new-domain.php') => $zh ? '申请' : 'Request',
+        url('doc.php')     => $zh ? '帮助' : 'Help',
+        url('whois.php')   => 'WHOIS',
+    ];
+
+    $menu = '';
+    foreach ($links as $href => $text) {
+        $menu .= '<a href="' . h($href) . '">' . h($text) . '</a>';
+    }
+
+    $back = '<a class="btn btn-outline btn-sm vc-back" href="' . h(url('index.php?ui=modern2')) . '">'
+        . h($zh ? '返回旧版' : 'Old interface') . '</a>';
+
+    $actions = $back . ($user !== null
+        ? ' <a class="btn btn-outline btn-sm" href="' . h(url('account/index.php')) . '">'
+            . h($zh ? '控制台' : 'Console') . '</a>'
+        : ' <a class="btn btn-outline btn-sm" href="' . h(url('account/login.php')) . '">'
+            . h($zh ? '登录' : 'Sign in') . '</a>');
+
+    return '<header class="site-header"><div class="container vc-bar">'
+        . '<a class="logo" href="' . h(url('index.php')) . '">' . h($siteTitle) . '</a>'
+        . '<nav class="site-nav">' . $menu . '</nav>'
+        . '<div class="site-actions">' . $actions . '</div>'
+        . "</div></header>\n";
+}
+
+/** The hero block of the home page, in the shapes register.vc.ci uses. */
+function vc_hero(string $siteTitle, int $domains, int $zones): string
+{
+    $zh = function_exists('lang') && is_zh();
+
+    $stats = [
+        [$domains, $zh ? '个域名' : 'names issued'],
+        [$zones,   $zh ? '个后缀' : 'open suffixes'],
+        ['0',      $zh ? '元 · 永久免费' : 'cost, forever'],
+        ['1',      $zh ? '位运营者' : 'operator, no ads'],
+    ];
+    $cells = '';
+    foreach ($stats as [$value, $label]) {
+        $cells .= '<div class="stat-item"><strong>' . h((string)$value) . '</strong><span>' . h($label) . '</span></div>';
+    }
+
+    return '<section class="hero"><div class="container">'
+        . '<h1>' . h($zh ? '属于你自己的名字。免费，长期。' : 'A name of your own. Free, for good.') . '</h1>'
+        . '<p class="hero-lead">' . h($zh
+            ? '在本站注册你的二级域名，立刻生效，直接在控制台管理解析记录。没有广告，没有付费墙。'
+            : 'Register a second-level name, live in seconds, and manage its records from the console. '
+              . 'No advertising, no paywall.') . '</p>'
+        . '<p class="hero-cta">'
+        . '<a class="btn btn-primary" href="' . h(url('request.php')) . '">'
+        . h($zh ? '申请一个域名' : 'Request a name') . '</a> '
+        . '<a class="btn btn-outline" href="' . h(url('domains.php')) . '">'
+        . h($zh ? '看看已注册的' : 'Browse the list') . '</a></p>'
+        . '<div class="stats">' . $cells . '</div>'
+        . "</div></section>\n";
+}
+
+/** The footer the vc skin uses: one quiet line, no switch strip. */
+function vc_site_footer(string $siteTitle): string
+{
+    $zh = function_exists('lang') && is_zh();
+    $contact = trim((string)setting('contact_email', ''));
+
+    return '<footer class="site-footer"><div class="container">'
+        . '<span>' . h($siteTitle) . ' &middot; ' . h($zh ? '免费二级域名注册局' : 'free registry for second-level names')
+        . '</span>'
+        . ($contact !== ''
+            ? '<span><a href="mailto:' . h($contact) . '">' . h($contact) . '</a></span>'
+            : '')
+        . '<span><a href="' . h(url('legal.php')) . '">' . h($zh ? '服务条款' : 'Terms') . '</a> '
+        . '<a href="' . h(url('legal.php?doc=privacy')) . '">' . h($zh ? '隐私' : 'Privacy') . '</a> '
+        . '<a href="' . h(url('abuse.php')) . '">' . h($zh ? '举报' : 'Abuse') . '</a></span>'
+        . "</div></footer>\n";
+}
+
+/**
+ * One small inline icon per console page. Drawn as SVG paths rather than an icon font: nothing has to be
+ * downloaded, the icon inherits the link colour, and a page that is not in the map simply gets none.
+ */
+function vc_rail_icon(string $page): string
+{
+    $paths = [
+        'index'       => '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+        'domains'     => '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18"/>',
+        'nameservers' => '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18"/>',
+        'ddns'        => '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/>',
+        'shared'      => '<path d="M16 3h5v5"/><path d="M21 3l-7 7"/><path d="M8 21H3v-5"/><path d="M3 21l7-7"/>',
+        'transfers'   => '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
+        'email'       => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+        'forwarding'  => '<path d="M4 6h16v12H4z"/><path d="M4 8l8 5 8-5"/>',
+        'notify'      => '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10 21h4"/>',
+        'profile'     => '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>',
+        'security'    => '<path d="M12 3l8 3v6c0 5-3.4 8.2-8 9-4.6-.8-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+        'api'         => '<circle cx="8" cy="15" r="3"/><path d="M11 13l8-8 2 2-2 2 2 2-3 3-2-2-2 2"/>',
+        'apps'        => '<rect x="3" y="3" width="7" height="7" rx="1.5"/><circle cx="17.5" cy="6.5" r="3.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+        'theme'       => '<path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 0-4H13a2 2 0 0 1 0-4h4A4 4 0 0 0 21 9c0-3.3-4-6-9-6z"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7.5" r="1"/>',
+        'close'       => '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+        'shop'        => '<path d="M6 7h12l1.5 13h-15z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
+        'redeem'      => '<path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/>',
+        'password'    => '<rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v2"/>',
+        'messages'    => '<path d="M4 5h16v12H7l-3 3z"/><path d="M8 9h8M8 13h5"/>',
+        'bonus'       => '<path d="M12 3l2.6 5.6L21 9.4l-4.5 4.3 1.1 6.3L12 17l-5.6 3 1.1-6.3L3 9.4l6.4-.8z"/>',
+        'servers'     => '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+        'market'      => '<path d="M4 7h16l-1.5 13H5.5z"/><path d="M8 7V5a4 4 0 0 1 8 0v2"/>',
+        'connections' => '<path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.5-1.5"/>',
+        'upgrade'     => '<path d="M12 3l2.6 5.6L21 9.4l-4.5 4.3 1.1 6.3L12 17l-5.6 3 1.1-6.3L3 9.4l6.4-.8z"/>',
+    ];
+
+    if (!isset($paths[$page])) {
+        return '';
+    }
+
+    return '<svg class="vc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" '
+        . 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $paths[$page] . '</svg>';
+}
+
+/**
+ * The console shell the vc skin wears: dark sidebar on the left, a thin white top bar, then the page.
+ *
+ * The menu itself is ui2_console_rail(), which already knows every page and which one is current; only the
+ * frame around it is new, so a link added to the console appears here without a second list to maintain.
+ */
+function vc_app_open(string $siteTitle, string $title): string
+{
+    $zh   = function_exists('lang') && is_zh();
+    $user = function_exists('current_user') ? current_user() : null;
+    $name = $user !== null ? (string)($user['username'] ?? '') : '';
+
+    $out = '<div class="vc-app">';
+    $out .= '<input type="checkbox" id="vc-nav-state" class="vc-nav-state" aria-hidden="true">';
+    $out .= '<aside class="vc-side">';
+    $out .= '<a class="vc-logo" href="' . h(url('account/index.php')) . '">'
+        . '<span class="vc-logo-mark"><img class="vc-logo-img" src="' . h(app_base_url() . '/assets/logo.png' . (is_file(FD_ROOT . '/assets/logo.png') ? '?v=' . (int)filemtime(FD_ROOT . '/assets/logo.png') : '')) . '" width="26" height="26" alt="" decoding="async"></span>'
+        . '<span class="vc-logo-text">' . h($siteTitle) . '</span></a>';
+    $rail = ui2_console_rail();
+    // put an icon in front of every link, keyed by the page it points at
+    $rail = (string)preg_replace_callback(
+        '/<a href="([^"]*account\/([a-z0-9_-]+)\.php[^"]*)"([^>]*)>/i',
+        static function (array $m): string {
+            return '<a href="' . $m[1] . '"' . $m[3] . '>' . vc_rail_icon(strtolower($m[2]));
+        },
+        $rail
+    );
+    // External partner links carry a data-icon name; give them the same rail icon as internal links.
+    $rail = (string)preg_replace_callback(
+        '/<a href="([^"]+)"([^>]*data-icon="([a-z0-9_-]+)"[^>]*)>/i',
+        static function (array $m): string {
+            return '<a href="' . $m[1] . '"' . $m[2] . '>' . vc_rail_icon(strtolower($m[3]));
+        },
+        $rail
+    );
+    $newDomain = is_file(FD_ROOT . '/account/new-domain.php')
+        ? url('account/new-domain.php')
+        : url('request.php');
+    $out .= '<a class="vc-new" href="' . h($newDomain) . '">'
+        . '<span aria-hidden="true">+</span> ' . h($zh ? '新域名' : 'New domain') . '</a>';
+    $out .= '<div class="vc-rail">' . $rail . '</div>';
+    $out .= '<a class="vc-signout" href="' . h(url('account/logout.php')) . '">'
+        . h($zh ? '退出登录' : 'Sign out') . '</a>';
+    $out .= '</aside>';
+    $out .= '<label for="vc-nav-state" class="vc-nav-overlay" aria-hidden="true"></label>';
+
+    /* The console language menu: one link per language, the current one in bold. The public footer's
+     * "English · 简体中文" line is inline text and looks broken inside a menu, so the list is built here. */
+    $fdLangMenu = '';
+    if (function_exists('fd_languages') && function_exists('lang_url')) {
+        $fdScript = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/account/index.php'));
+        $fdBasePath = rtrim((string)(parse_url(app_base_url(), PHP_URL_PATH) ?? ''), '/');
+        if ($fdBasePath !== '' && str_starts_with($fdScript, $fdBasePath)) {
+            $fdScript = substr($fdScript, strlen($fdBasePath));
+        }
+        $fdPath = ltrim($fdScript, '/');
+        foreach (array_keys(fd_languages()) as $fdCode) {
+            if ($fdCode !== 'en' && str_starts_with($fdPath, $fdCode . '/')) {
+                $fdPath = substr($fdPath, strlen($fdCode) + 1);
+                break;
+            }
+        }
+        $fdQuery = (string)($_SERVER['QUERY_STRING'] ?? '');
+        $fdSuffix = $fdQuery !== '' ? '?' . $fdQuery : '';
+        foreach (fd_languages() as $fdCode => $fdNames) {
+            $fdLabel = h((string)$fdNames[0]);
+            $fdLangMenu .= $fdCode === lang()
+                ? '<strong>' . $fdLabel . '</strong>'
+                : '<a href="' . h(lang_url($fdCode, $fdPath) . $fdSuffix) . '">' . $fdLabel . '</a>';
+        }
+    }
+
+    $out .= '<div class="vc-main">';
+    $out .= '<div class="vc-topbar">'
+        . '<label for="vc-nav-state" class="vc-menu-btn" aria-label="' . h($zh ? '打开菜单' : 'Open menu') . '">&#9776;</label>'
+        . '<span class="vc-topbar-title">' . h($title) . '</span>'
+        . '<span class="vc-topbar-right">'
+        . (function_exists('site_message_bell_html') ? site_message_bell_html() : '')
+        . '<a href="' . h(url('index.php')) . '">' . h($zh ? '注册局首页' : 'Registry home') . '</a>'
+        . '<a href="' . h(url('doc.php')) . '">' . h($zh ? '文档' : 'Docs') . '</a>'
+        . '<details class="site-lang vc-topbar-lang"><summary aria-label="' . h($zh ? '语言' : 'Language') . '">'
+        . (function_exists('vcs_icon') ? vcs_icon('globe', 'vc-topbar-lang-ico') : '')
+        . '<span>' . h(function_exists('lang_label') ? lang_label(lang()) : strtoupper(lang())) . '</span></summary>'
+        . '<div class="site-lang-menu">' . $fdLangMenu . '</div></details>'
+        . '<a class="vc-topbar-theme" href="' . h(theme_switch_url(theme() === 'dark' ? 'light' : 'dark')) . '">'
+        . h(theme() === 'dark' ? ($zh ? '浅色' : 'Light') : ($zh ? '深色' : 'Dark')) . '</a>'
+        . '<a class="vc-topbar-back" href="' . h(url('account/theme.php')) . '">'
+        . h($zh ? '切换界面' : 'Interface') . '</a>'
+        . ($name !== '' ? '<span class="vc-avatar">' . h(mb_strtoupper(mb_substr($name, 0, 1))) . '</span>' : '')
+        . '</span></div>';
+    $out .= '<div class="vc-body">';
+
+    return $out;
+}
+
+function vc_app_close(): string
+{
+    return "</div></div></div>\n";
+}
+
+/** Is this request one of the sign-in forms of the console? Those wear the centred vc auth card. */
+function vc_is_auth_page(): bool
+{
+    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+
+    return str_contains($script, '/account/')
+        && in_array(basename($script, '.php'), ['login', 'register', 'forgot', 'reset', 'verify'], true);
+}
+
+/**
+ * The suffix directory on the home page: one card per suffix, with what a visitor needs to choose one.
+ *
+ * The reference site puts a search field and a filter row above a grid of cards; here the list is small
+ * enough to render whole, so the search is a plain client-side filter over the same markup and nothing
+ * has to be fetched.
+ */
+function vc_directory(): string
+{
+    $zh = function_exists('lang') && is_zh();
+
+    try {
+        $zones = db_all("SELECT name, title, title_zh, description, description_zh, provider, third_party, is_open,
+                                allow_ns, max_domains_per_email
+                           FROM zones ORDER BY is_open DESC, sort_order ASC, name ASC");
+        $counts = [];
+        foreach (db_all("SELECT zone, COUNT(*) AS n FROM domains WHERE status = 'active' GROUP BY zone") as $row) {
+            $counts[(string)$row['zone']] = (int)$row['n'];
+        }
+    } catch (Throwable $e) {
+        return '';
+    }
+
+    if ($zones === []) {
+        return '';
+    }
+
+    /* Which suffices are labelled FreeDns on the public directory (the rest are DNSHE). */
+    $fdFreeDnsSuffixes = ['asia.ci', 'vc.ci', 'kz.ci', 'xyz.ci', 'nl0.net', 'pvf.cc'];
+
+    $cards = '';
+    foreach ($zones as $zone) {
+        $name    = (string)$zone['name'];
+        $open    = (int)($zone['is_open'] ?? 0) === 1;
+        $ns      = (int)($zone['allow_ns'] ?? 0) === 1;
+        $count   = $counts[$name] ?? 0;
+        $title   = trim((string)($zh ? ($zone['title_zh'] ?? '') : ($zone['title'] ?? '')));
+        if ($title === '') {
+            $title = $name;
+        }
+        $perPerson = (int)($zone['max_domains_per_email'] ?? 0);
+        $thirdParty = (int)($zone['third_party'] ?? 0) === 1;
+        $zoneDesc = trim((string)($zh ? ($zone['description_zh'] ?? '') : ($zone['description'] ?? '')));
+        $ownerKind  = function_exists('zone_public_owner') ? zone_public_owner($name) : 'freedns';
+        // DNSHE-provided suffixes remain open for registration, but are not advertised on the home page.
+        if (function_exists('zone_hidden_from_home') && zone_hidden_from_home($name)) {
+            continue;
+        }
+        if ($ownerKind === 'third_party') {
+            $dnsLabel = $zh ? 'DNSHE 第三方' : 'DNSHE third-party';
+            $dnsClass = 'is-thirdparty';
+        } elseif ($ownerKind === 'dnshe') {
+            $dnsLabel = 'DNSHE';
+            $dnsClass = 'is-dnshe';
+        } else {
+            $dnsLabel = 'FreeDNS';
+            $dnsClass = 'is-freedns';
+        }
+        $thirdDesc = $zh
+            ? '该后缀疑似由个人向 DNSHE 平台托管并开放注册；DNSHE 和 FreeDns 不对该域名进行任何保证。'
+            : 'Likely a personal domain hosted on the DNSHE platform and opened for registration; neither DNSHE nor FreeDns makes any guarantee for it.';
+
+        $pills = '<span class="vc-pill ' . ($open ? 'vc-pill-ok' : 'vc-pill-muted') . '">'
+            . h($open ? ($zh ? '可申请' : 'open') : ($zh ? '未开放' : 'closed')) . '</span>';
+        if ($ns) {
+            $pills .= ' <span class="vc-pill vc-pill-ns" title="' . h($zh ? '支持在控制台修改这个后缀的域名的 NS' : 'you can change the name servers of names under this suffix') . '">✔ ' . h($zh ? '修改NS' : 'Change NS') . '</span>';
+        }
+
+        $cards .= '<article class="vc-dir-card" data-suffix="' . h(strtolower($name)) . '"'
+            . ' data-text="' . h(strtolower($name . ' ' . $title . ' ' . $dnsLabel)) . '">'
+            . '<div class="vc-dir-head"><strong>.' . h($name) . '</strong>' . $pills . '</div>'
+            . '<p class="vc-dir-desc">' . h($thirdParty
+                ? $thirdDesc
+                : ($zoneDesc !== '' ? $zoneDesc : ($title !== $name ? $title : ($zh ? '二级域名后缀' : 'second-level suffix')))) . '</p>'
+            . '<p class="vc-dir-provider-line"><span class="vc-dir-provider ' . h($dnsClass) . '">'
+            . h($zh ? 'DNS：' : 'DNS: ') . h($dnsLabel)
+            . (!$thirdParty && $dnsLabel === 'DNSHE'
+                ? h($zh ? ' · 已授权 FreeDns 注册' : ' · FreeDns registration authorised')
+                : '')
+            . '</span></p>'
+            . '<div class="vc-dir-meta">'
+            . '<span>' . h($zh ? '已注册 ' : '') . $count . h($zh ? ' 个' : ' names') . '</span>'
+            . ($perPerson > 0
+                ? '<span>' . h($zh ? '每人上限 ' : 'up to ') . $perPerson . h($zh ? ' 个' : ' per address') . '</span>'
+                : '')
+            . '</div>'
+            . ($name === 'vc.ci'
+                ? '<a class="vc-dir-link" href="https://yunamo.com/" target="_blank" rel="noopener">'
+                    . h($zh ? '前往 Yunamo 注册 →' : 'Register at Yunamo →') . '</a>'
+                : ($open
+                ? '<a class="vc-dir-link" href="' . h(url('account/new-domain.php?zone=' . rawurlencode($name))) . '">'
+                    . h($zh ? '申请这个后缀 →' : 'Request a name →') . '</a>'
+                : '<span class="vc-dir-link is-off">' . h($zh ? '暂未开放' : 'not open yet') . '</span>'))
+            . '</article>';
+    }
+
+    return '<section class="vc-directory" id="suffixes"><div class="container">'
+        . '<div class="vc-dir-head-row">'
+        . '<div><h2>' . h($zh ? '可用后缀一览' : 'Every suffix we offer') . '</h2>'
+        . '<p class="sub">' . h($zh
+            ? '挑一个后缀，选一个名字，几秒钟就能用。'
+            : 'Pick a suffix, choose a name, and it is live in seconds.') . '</p></div>'
+        . '<input type="search" id="vc-dir-search" class="vc-dir-search" autocomplete="off" '
+        . 'placeholder="' . h($zh ? '搜索后缀…' : 'Search a suffix…') . '" '
+        . 'aria-label="' . h($zh ? '搜索后缀' : 'Search a suffix') . '">'
+        . '</div>'
+        . '<div class="vc-dir-grid" id="vc-dir-grid">' . $cards . '</div>'
+        . '<p class="vc-dir-empty" id="vc-dir-empty" hidden>'
+        . h($zh ? '没有匹配的后缀。' : 'No suffix matches that search.') . '</p>'
+        . '</div>'
+        . '<script>(function(){var i=document.getElementById("vc-dir-search"),'
+        . 'g=document.getElementById("vc-dir-grid"),e=document.getElementById("vc-dir-empty");'
+        . 'if(!i||!g){return;}i.addEventListener("input",function(){var q=i.value.trim().toLowerCase(),n=0;'
+        . 'Array.prototype.forEach.call(g.children,function(c){var t=(c.getAttribute("data-text")||""),'
+        . 'm=q===""||t.indexOf(q)>-1;c.hidden=!m;if(m){n++;}});'
+        . 'if(e){e.hidden=n>0;}});})();</script>'
+        . "</section>\n";
+}
+
+/** An icon for an admin page, reusing the console icon set where the names line up. */
+/** The machine-assisted English-to-Chinese dictionary used only by the back office. */
+function admin_zh_map(): array
+{
+    static $map = null;
+    if ($map === null) {
+        $map = [];
+        $file = FD_ROOT . '/inc/lang/admin-zh.php';
+        if (is_file($file)) {
+            $loaded = require $file;
+            if (is_array($loaded)) {
+                $map = $loaded;
+            }
+        }
+    }
+
+    return $map;
+}
+
+/** Translate one complete text node (never a substring, so a short word cannot damage a sentence). */
+function admin_zh_text(string $text): string
+{
+    if (!function_exists('admin_lang') || admin_lang() !== 'zh') {
+        return $text;
+    }
+    $map = admin_zh_map();
+    $trim = trim($text);
+    if ($trim === '') {
+        return $text;
+    }
+    $lead = substr($text, 0, strlen($text) - strlen(ltrim($text)));
+    $trail = substr($text, strlen(rtrim($text)));
+    $norm = (string)preg_replace('/\s+/u', ' ', $trim);
+    $translation = '';
+    if (isset($map[$norm])) {
+        $translation = (string)$map[$norm];
+    } else {
+        $decoded = html_entity_decode($norm, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        if ($decoded !== $norm && isset($map[$decoded])) {
+            $translation = (string)$map[$decoded];
+        }
+    }
+    if ($translation === '') {
+        // Raw HTML prose is split differently between the crawler and the live page (newlines, inline
+        // tags). Translate long complete phrases that are safely unique inside the node.
+        static $long = null;
+        if ($long === null) {
+            $long = [];
+            foreach ($map as $key => $value) {
+                if (strlen((string)$key) >= 24 && str_contains((string)$key, ' ')) {
+                    $long[(string)$key] = (string)$value;
+                }
+            }
+            uksort($long, static fn($a, $b): int => strlen((string)$b) <=> strlen((string)$a));
+        }
+        if ($long !== []) {
+            $translation = strtr($norm, $long);
+        }
+    }
+
+    return $translation !== '' && $translation !== $norm ? $lead . $translation . $trail : $text;
+}
+
+/**
+ * Translate the rendered back-office HTML: complete text nodes plus the safe attributes that carry labels.
+ * Script/style/code/pre blocks are copied untouched.
+ */
+function admin_zh_translate_html(string $html): string
+{
+    if (!function_exists('admin_lang') || admin_lang() !== 'zh') {
+        return $html;
+    }
+    $blocks = [];
+    $html = (string)preg_replace_callback(
+        '#<(script|style|code|pre)\b[^>]*>.*?</\1>#is',
+        static function (array $m) use (&$blocks): string {
+            $key = "\x01FDADMINBLOCK" . count($blocks) . "\x02";
+            $blocks[$key] = $m[0];
+            return $key;
+        },
+        $html
+    );
+    $parts = preg_split('/(<[^>]*>)/', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
+    if (!is_array($parts)) {
+        return $html;
+    }
+    foreach ($parts as $i => $part) {
+        if ($part === '' || str_starts_with($part, '<')) {
+            $parts[$i] = (string)preg_replace_callback(
+                '/<[^>]*>/',
+                static function (array $m): string {
+                    $tag = $m[0];
+                    // Labels that are safe to translate on any tag.
+                    $tag = (string)preg_replace_callback(
+                        '/(\b(?:placeholder|title|alt|aria-label)\s*=\s*")([^"]*)(")/i',
+                        static fn(array $x): string => $x[1] . admin_zh_text($x[2]) . $x[3],
+                        $tag
+                    );
+                    // A submit/button caption only; never translate identifiers carried by hidden
+                    // inputs or option values, which would break the form being submitted.
+                    if (preg_match('/^<input\b/i', $tag)
+                        && preg_match('/\btype\s*=\s*["\']?(?:submit|button|reset)\b/i', $tag)) {
+                        $tag = (string)preg_replace_callback(
+                            '/(\bvalue\s*=\s*")([^"]*)(")/i',
+                            static fn(array $x): string => $x[1] . admin_zh_text($x[2]) . $x[3],
+                            $tag
+                        );
+                    }
+
+                    return $tag;
+                },
+                $part
+            );
+            continue;
+        }
+        $parts[$i] = admin_zh_text($part);
+    }
+    $html = implode('', $parts);
+    foreach ($blocks as $key => $block) {
+        $html = str_replace($key, $block, $html);
+    }
+
+    return $html;
+}
+
+function vc_admin_icon(string $page): string
+{
+    $map = [
+        'index' => 'index', 'domains' => 'domains', 'users' => 'profile', 'tickets' => 'forwarding',
+        'abuse' => 'security', 'email' => 'email', 'mail' => 'email', 'shop' => 'shop', 'redeem-codes' => 'redeem', 'servers' => 'servers',
+        'settings' => 'theme', 'openplatform' => 'apps', 'market' => 'market', 'verify' => 'domains',
+        'nameservers' => 'nameservers', 'limits' => 'security', 'logs' => 'index', 'finance' => 'shop',
+        'ads' => 'market', 'reviews' => 'upgrade', 'partners' => 'connections', 'developers' => 'apps',
+        'domains.php' => 'domains', 'zones' => 'domains', 'reserved' => 'domains', 'dns' => 'nameservers',
+        'messages' => 'messages',
+        'dns-providers' => 'nameservers', 'health' => 'security', 'maintenance' => 'close', 'api-maintenance' => 'api', 'cron-key' => 'password',
+        'stats' => 'index', 'home-stats' => 'domains', 'demo-data' => 'domains', 'dnshe-bind' => 'nameservers',
+        'batch-requests' => 'forwarding', 'email-names' => 'email', 'safety' => 'security',
+        'request-alerts' => 'notify', 'names-import' => 'domains', 'bulk' => 'domains', 'verify' => 'domains',
+        'limits' => 'security', 'invites' => 'forwarding', 'invite-send' => 'forwarding',
+        'verify-users' => 'profile', 'emails' => 'email', 'admins' => 'profile', 'abuse-scan' => 'security',
+        'blocklist' => 'security', 'chat' => 'messages', 'mail-accounts' => 'email', 'mail' => 'email',
+        'vault' => 'password', 'legacy-mail' => 'forwarding', 'forward-requests' => 'forwarding',
+        'holds' => 'close', 'export' => 'forwarding', 'ui-browser' => 'theme', 'vcci' => 'connections',
+        'developers' => 'apps', 'faq' => 'messages', 'faq-i18n' => 'theme',
+        'comments' => 'messages', 'authors' => 'profile', 'message' => 'messages',
+    ];
+    $key = $map[$page] ?? '';
+    return $key !== '' && function_exists('vc_rail_icon') ? vc_rail_icon($key) : '';
+}
+
+/** The grouped admin menu, in the vc sidebar shape. */
+function vc_admin_nav(): string
+{
+    $zh = function_exists('is_zh') && is_zh();
+    $groups = function_exists('nav_admin_groups') ? nav_admin_groups() : [];
+    $zhNames = function_exists('admin_nav_zh') ? admin_nav_zh() : [];
+    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/admin/index.php'));
+    $here = basename($script, '.php');
+    $out = '<nav class="ui2-rail vc-admin-rail" aria-label="' . h($zh ? '后台管理' : 'Administration') . '">';
+    foreach ($groups as $group => $links) {
+        $groupLabel = $zh && function_exists('admin_group_zh') ? admin_group_zh((string)$group) : (string)$group;
+        $out .= '<p class="ui2-rail-h">' . h($groupLabel) . '</p>';
+        foreach ($links as $key => $label) {
+            $key = (string)$key;
+            $href = str_starts_with($key, '/') ? url(ltrim($key, '/')) : url('admin/' . $key);
+            $page = basename($key, '.php');
+            $isHere = str_starts_with($key, '/')
+                ? str_ends_with($script, '/' . ltrim($key, '/'))
+                : ($page === $here && !str_contains($script, '/blog/admin/'));
+            $label = $zh ? (string)($zhNames[$key] ?? $label) : (string)$label;
+            $out .= '<a href="' . h($href) . '"' . ($isHere ? ' aria-current="page"' : '') . '>'
+                . vc_admin_icon($page) . h($label) . '</a>';
+        }
+    }
+
+    return $out . "</nav>\n";
+}
+
+/**
+ * The back-office shell: the same dark rail and white top bar as the console, wrapped around the existing
+ * admin pages. The operator asked for the vc skin in the back office instead of UI2.
+ */
+function vc_admin_open(string $siteTitle, string $title): string
+{
+    $zh = function_exists('is_zh') && is_zh();
+    $admin = function_exists('current_admin') ? current_admin() : null;
+    $logo = '<a class="vc-logo" href="' . h(url('admin/index.php')) . '">'
+        . '<span class="vc-logo-mark"><img class="vc-logo-img" src="' . h(app_base_url() . '/assets/logo.png'
+        . (is_file(FD_ROOT . '/assets/logo.png') ? '?v=' . (int)filemtime(FD_ROOT . '/assets/logo.png') : ''))
+        . '" width="26" height="26" alt="" decoding="async"></span>'
+        . '<span class="vc-logo-text">' . h($siteTitle) . '</span></a>';
+
+    if ($admin === null) {
+        return '<div class="vc-app vc-admin-auth"><div class="vc-main"><div class="vc-body vc-admin-body">'
+            . $logo
+            . '<h1>' . h($title) . '</h1>'
+            . '<p class="sub">' . h($zh ? '注册局后台，仅限运营者使用。' : 'Registry back office; operators only.') . '</p>';
+    }
+
+    $name = (string)($admin['username'] ?? '');
+    $out = '<div class="vc-app vc-admin-app">';
+    $out .= '<input type="checkbox" id="vc-nav-state" class="vc-nav-state" aria-hidden="true">';
+    $out .= '<aside class="vc-side">' . $logo;
+    $out .= '<div class="vc-rail">' . vc_admin_nav() . '</div>';
+    $out .= '<a class="vc-signout" href="' . h(url('admin/logout.php') . '?t=' . rawurlencode(
+        function_exists('logout_token') ? logout_token() : '')) . '">'
+        . h($zh ? '退出后台' : 'Sign out') . '</a></aside>';
+    $out .= '<label for="vc-nav-state" class="vc-nav-overlay" aria-hidden="true"></label>';
+    $out .= '<div class="vc-main"><div class="vc-topbar">'
+        . '<label for="vc-nav-state" class="vc-menu-btn" aria-label="' . h($zh ? '打开菜单' : 'Open menu') . '">&#9776;</label>'
+        . '<span class="vc-topbar-title">' . h($title) . '</span>'
+        . '<span class="vc-topbar-right">'
+        . '<span class="vc-admin-badge">' . h($zh ? '后台' : 'Admin') . '</span>'
+        . '<a href="' . h(url('admin/index.php')) . '">' . h($zh ? '仪表盘' : 'Dashboard') . '</a>'
+        . '<a href="' . h(url('account/index.php')) . '">' . h($zh ? '用户控制台' : 'Console') . '</a>'
+        . '<a href="' . h(url('index.php')) . '">' . h($zh ? '站点首页' : 'Site') . '</a>'
+        . (function_exists('admin_lang_switcher') ? admin_lang_switcher() : '')
+        . ($name !== '' ? '<span class="vc-avatar">' . h(mb_strtoupper(mb_substr($name, 0, 1))) . '</span>' : '')
+        . '</span></div>';
+    $out .= '<div class="vc-body vc-admin-body">';
+
+    return $out;
+}
+
+function vc_admin_close(): string
+{
+    return "</div></div></div>\n";
+}
+
 function page_header(string $title): void
 {
+    /* The plain interface prints its own document: no stylesheet, no site chrome, default browser type. */
+    if (function_exists('plain_active') && plain_active()) {
+        plain_page_header($title, plain_is_form_page());
+        return;
+    }
 
     // Resolved before the first byte of output: the navigation asks whether somebody is signed in
     // to the console, and starting a session after output would not work.
@@ -794,138 +1404,199 @@ function page_header(string $title): void
             echo '<link rel="alternate" hreflang="x-default" href="' . h($fdBase . $fdPath) . "\">\n";
         }
     }
-    echo '<title>' . h($title) . ' &mdash; ' . h($siteTitle) . "</title>\n";
+    $fdDocTitle = $title;
+    if (is_admin_area() && function_exists('admin_zh_text') && function_exists('admin_lang')
+        && admin_lang() === 'zh') {
+        $fdDocTitle = admin_zh_text((string)$title);
+    }
+    echo '<title>' . h($fdDocTitle) . ' &mdash; ' . h($siteTitle) . "</title>\n";
     echo "<style>\n" . page_css() . "</style>\n";
+    // A page may attach a stylesheet of its own before the theme sheet.
+    foreach ((array)($GLOBALS["FD_EXTRA_CSS"] ?? []) as $fdCssFile) {
+        $fdCssPath = (defined("FD_ROOT") ? FD_ROOT : dirname(__DIR__)) . "/" . ltrim((string)$fdCssFile, "/");
+        if (is_readable($fdCssPath)) {
+            echo "<style>\n/* " . h((string)$fdCssFile) . ", inlined */\n" . (string)@file_get_contents($fdCssPath) . "\n</style>\n";
+        } else {
+            echo '<link rel="stylesheet" href="' . h(url((string)$fdCssFile)) . '">' . "\n";
+        }
+    }
     // The modern interface, when a signed-in holder switched to it: its stylesheet, and the class the
     // stylesheet hangs off. Visitors never reach either of them.
     echo theme_head();
     echo theme_marker();
     $ui2 = theme_is_modern2();
     echo "</head>\n<body class=\"" . h(theme_body_class()) . "\">\n";
-    if ($ui2) {
-        echo ui2_topbar($siteTitle, $nav);      // full width, so it sits outside the content column
-    }
-    if ($ui2 && ui2_console_shell()) {
-        $GLOBALS['FD_UI2_SHELL'] = true;
-        echo '<div class="ui2-shell">' . ui2_console_rail();
-    }
-    echo "<div class=\"wrap\">\n";
 
-    // Preserve the live site's inline-ad buffer for classic/1.0; UI2 has no advertisements.
-    if (!$ui2) {
-        $GLOBALS['FD_BODY_BUFFER'] = true;
+    /* Which skin frames this page. Each of the three skins owns its shell:
+     *   UI2 (modern2) - a full-width top bar, an optional console rail, then the content column;
+     *   vc            - the public site header and footer, a centred auth card, or the dark console shell;
+     *   classic       - the plain header the site has always printed. */
+    $fdScriptPath = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/index.php'));
+    $fdScriptName = basename($fdScriptPath);
+    /* Only the site home pages count as "home": /index.php and /<language>/index.php - a console or
+     * blog index.php is an interior page. (The old test treated /account/index.php as home, which is
+     * why a UI2 console page printed the home-page illustration above the dashboard.) */
+    $fdIsHome     = trim((string)$title) === ''
+        || (bool)preg_match('#^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?index\.php$#', $fdScriptPath);
+    $fdVcSkin     = function_exists('theme_active') && theme_active() === 'vc';
+    $fdVcAdmin    = $fdVcSkin && is_admin_area();
+    $fdVcHome     = $fdVcSkin && !is_admin_area() && in_array($fdScriptName, ['index.php', 'home.php'], true);
+    $fdVcApp      = $fdVcSkin && !is_admin_area() && function_exists('ui2_console_shell') && ui2_console_shell();
+    $fdVcAuth     = $fdVcSkin && !is_admin_area() && function_exists('vc_is_auth_page') && vc_is_auth_page();
+
+    if ($fdVcAdmin) {
         ob_start();
-    }
-
-    // The two advertising rails: wide screens only, never in the back office, and 2.0 carries no ads at all.
-    if (function_exists('ad_rails') && !is_admin_area() && !$ui2) {
-        echo ad_rails();
-    }
-
-    if (theme_is_modern()) {
-        // Always visible in the new look, and always one click back - no confirmations on the way out.
-        // The wording is deliberately blunt: development on this interface has stopped.
-        echo '<p class="theme-flag">'
-            . h(function_exists('lang') && is_zh()
-                ? '新版界面 1.0（实验）· 已停止进一步开发（2.0 正在开发中）· 可能存在风险，请谨慎使用 · 出现问题请及时上报'
-                : 'New interface 1.0 (experimental) · no further development (2.0 is being built) · may be risky, use with care · please report problems')
-            . ' &middot; <a href="' . h(url('account/theme.php?back=1')) . '">'
-            . h(function_exists('lang') && is_zh() ? '一键回到旧版' : 'back to the classic look')
-            . '</a> &middot; <a href="' . h(url('experimental.php')) . '">'
-            . h(function_exists('lang') && is_zh() ? '说明' : 'what this means') . "</a></p>\n";
-    }
-    if ($ui2) {
-        if (!is_admin_area()) { echo ui2_banner(); }
-    }
-
-    /*
-     * One <h1> per page, and it says what the page is about. On the home page that is the site name; on every
-     * other page the page title becomes the h1 and the site name moves to the line underneath (the same
-     * "sub" line the templates already use, so nothing about the look changes).
-     */
-    $fdScriptName = basename((string)($_SERVER['SCRIPT_NAME'] ?? 'index.php'));
-    $fdIsHome     = $fdScriptName === 'index.php' || trim((string)$title) === '';
-    if ($ui2 && $fdIsHome) {
-        if (!is_admin_area()) { echo ui2_hero(); }
-    }
-    if ($fdIsHome) {
-        echo '<h1><a href="' . h(url('index.php')) . '">' . h($siteTitle) . "</a></h1>\n";
-    } else {
-        echo '<h1>' . h($title) . "</h1>\n";
-        echo '<p class="sub"><a href="' . h(url('index.php')) . '">' . h($siteTitle) . "</a></p>\n";
-    }
-
-    /*
-     * A language that is still being translated says so, in its own words. Better a reader knows why half the
-     * page is in English than to wonder whether the site is broken. The line disappears by itself once the
-     * catalogue of that language is complete (see lang_incomplete()).
-     */
-    if (function_exists('lang_incomplete') && lang_incomplete()) {
-        $fdNotice = [
-            'zh'      => '本页面的部分内容尚未翻译，未翻译处显示英文。我们正在补全，欢迎帮忙。',
-            'zh-hant' => '本頁面的部分內容尚未翻譯，未翻譯處顯示英文。我們正在補全，歡迎幫忙。',
-            'ja'      => 'このページには未翻訳の部分があり、その部分は英語で表示されます。順次翻訳を進めています。',
-            'ko'      => '이 페이지의 일부는 아직 번역되지 않아 영어로 표시됩니다. 번역을 진행 중입니다.',
-            'ms'      => 'Sebahagian halaman ini belum diterjemah dan dipaparkan dalam bahasa Inggeris. '
-                       . 'Terjemahan sedang diusahakan.',
-        ][lang()] ?? '';
-        if ($fdNotice !== '') {
-            echo '<div class="msg info">' . h($fdNotice) . "</div>\n";
+        echo vc_admin_open($siteTitle, (string)$title);
+        foreach (take_flashes() as $flash) {
+            $type = in_array($flash['type'], ['info', 'ok', 'error'], true) ? $flash['type'] : 'info';
+            echo '<div class="msg ' . $type . '">' . h((string)$flash['message']) . "</div>\n";
         }
+        return;
     }
-
-    // A notice while maintenance mode is on: visitors should know what is closed before they run into it, not
-    // only at the moment a page refuses them. Administrators see it as well - it is how they notice it is on.
-    // The API page says so while the API is taken down, so a holder does not mistake downtime for a broken key.
-    $fdScript = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
-    if (function_exists('api_maint_on') && api_maint_on() && str_contains($fdScript, '/account/api.php')) {
-        echo '<div class="msg info"><strong>'
-            . h(is_zh() ? '接口维护中' : 'The API is down for maintenance')
-            . '</strong><br>' . nl2br(h(api_maint_note()))
-            . (api_maint_until() !== ''
-                ? '<br><span class="small">' . h((is_zh() ? '预计恢复：' : 'Expected back: ') . api_maint_until()) . '</span>'
-                : '')
-            . "</div>\n";
-    }
-
-    if (function_exists('maintenance_active') && maintenance_active()) {
-        echo '<p class="msg error">'
-            . h(function_exists('lang') && is_zh() ? '维护中：' : 'Maintenance: ')
-            . nl2br(h(function_exists('maintenance_note') ? maintenance_note() : ''))
-            . "</p>\n";
-    }
-    if ($subtitle !== '') {
-        echo '<p class="sub">' . h($subtitle) . "</p>\n";
-    }
-    if ($ui2) {
-        // The navigation is already in the top bar; only the language and light/dark switches remain here.
-        echo '<p class="nav">' . (function_exists('is_admin_area') && is_admin_area() && function_exists('admin_lang_switcher')
-            ? admin_lang_switcher() : language_switcher())
-            . (function_exists('is_admin_area') && is_admin_area() ? '' : ' &middot; ' . theme_switcher()) . "</p>\n";
+    if ($fdVcApp) {
+        $GLOBALS['FD_VC_SHELL'] = true;
+        echo vc_app_open($siteTitle, (string)$title);
+    } elseif ($fdVcAuth && function_exists('vcs_auth_open')) {
+        echo vcs_auth_open((string)$title);
+    } elseif ($fdVcSkin && function_exists('vcs_site_header')) {
+        if (function_exists('vcs_announcement')) {
+            echo vcs_announcement();
+        }
+        echo vcs_site_header($siteTitle);
+        echo '<main class="site-main">' . "\n";
+        echo '<div class="vc-container">' . "\n";
+        if (!$fdVcHome && function_exists('vcs_page_head')) {
+            echo vcs_page_head((string)$title, (string)$subtitle);
+        }
+        if (function_exists('maintenance_active') && maintenance_active()) {
+            echo '<p class="msg error">'
+                . h(function_exists('lang') && is_zh() ? '维护中：' : 'Maintenance: ')
+                . nl2br(h(function_exists('maintenance_note') ? maintenance_note() : ''))
+                . "</p>\n";
+        }
+        $fdScript = str_replace('\\\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+        if (function_exists('api_maint_on') && api_maint_on() && str_contains($fdScript, '/account/api.php')) {
+            echo '<div class="msg info"><strong>'
+                . h(is_zh() ? '接口维护中' : 'The API is down for maintenance')
+                . '</strong><br>' . nl2br(h(api_maint_note()))
+                . (api_maint_until() !== ''
+                    ? '<br><span class="small">' . h((is_zh() ? '预计恢复：' : 'Expected back: ') . api_maint_until()) . '</span>'
+                    : '')
+                . "</div>\n";
+        }
     } else {
-        if (!function_exists('theme_is_modern2') || !theme_is_modern2()) {
-            echo "<hr>\n<p class=\"nav\">" . $nav . "</p>\n";
+        if ($ui2) {
+            echo ui2_topbar($siteTitle, $nav);      // full width, so it sits outside the content column
+        }
+        if ($ui2 && ui2_console_shell()) {
+            $GLOBALS['FD_UI2_SHELL'] = true;
+            echo '<div class="ui2-shell">' . ui2_console_rail();
+        }
+        echo "<div class=\"wrap\">\n";
+
+        // Preserve the live site's inline-ad buffer for classic/1.0; UI2 has no advertisements.
+        if (!$ui2) {
+            $GLOBALS['FD_BODY_BUFFER'] = true;
+            ob_start();
         }
 
-        if (!is_admin_area()) {
+        // The two advertising rails: wide screens only, never in the back office, and 2.0 carries no ads at all.
+        if (function_exists('ad_rails') && !is_admin_area() && !$ui2) {
+            echo ad_rails();
+        }
+
+        if (theme_is_modern()) {
+            // Always visible in the new look, and always one click back - no confirmations on the way out.
+            echo '<p class="theme-flag">'
+                . h(function_exists('lang') && is_zh()
+                    ? '新版界面 1.0（实验）· 已停止进一步开发（2.0 正在开发中）· 可能存在风险，请谨慎使用 · 出现问题请及时上报'
+                    : 'New interface 1.0 (experimental) · no further development (2.0 is being built) · may be risky, use with care · please report problems')
+                . ' &middot; <a href="' . h(url('account/theme.php?back=1')) . '">'
+                . h(function_exists('lang') && is_zh() ? '一键回到旧版' : 'back to the classic look')
+                . '</a> &middot; <a href="' . h(url('experimental.php')) . '">'
+                . h(function_exists('lang') && is_zh() ? '说明' : 'what this means') . "</a></p>\n";
+        }
+        if ($ui2 && !is_admin_area()) {
+            echo ui2_banner();
+        }
+
+        /*
+         * One <h1> per page, and it says what the page is about. On the home page that is the site name; on every
+         * other page the page title becomes the h1 and the site name moves to the line underneath.
+         */
+        if ($ui2 && $fdIsHome && !is_admin_area()) {
+            echo ui2_hero();
+        }
+        if ($fdIsHome) {
+            echo '<h1><a href="' . h(url('index.php')) . '">' . h($siteTitle) . "</a></h1>\n";
+        } else {
+            echo '<h1>' . h($title) . "</h1>\n";
+            echo '<p class="sub"><a href="' . h(url('index.php')) . '">' . h($siteTitle) . "</a></p>\n";
+        }
+
+        if (function_exists('lang_incomplete') && lang_incomplete()) {
+            $fdNotice = [
+                'zh'      => '本页面的部分内容尚未翻译，未翻译处显示英文。我们正在补全，欢迎帮忙。',
+                'zh-hant' => '本頁面的部分內容尚未翻譯，未翻譯處顯示英文。我們正在補全，歡迎幫忙。',
+                'ja'      => 'このページには未翻訳の部分があり、その部分は英語で表示されます。順次翻訳を進めています。',
+                'ko'      => '이 페이지의 일부는 아직 번역되지 않아 영어로 표시됩니다. 번역을 진행 중입니다.',
+                'ms'      => 'Sebahagian halaman ini belum diterjemah dan dipaparkan dalam bahasa Inggeris. '
+                           . 'Terjemahan sedang diusahakan.',
+            ][lang()] ?? '';
+            if ($fdNotice !== '') {
+                echo '<div class="msg info">' . h($fdNotice) . "</div>\n";
+            }
+        }
+
+        // A notice while maintenance mode is on: visitors should know what is closed before they run into it.
+        $fdScript = str_replace('\\\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+        if (function_exists('api_maint_on') && api_maint_on() && str_contains($fdScript, '/account/api.php')) {
+            echo '<div class="msg info"><strong>'
+                . h(is_zh() ? '接口维护中' : 'The API is down for maintenance')
+                . '</strong><br>' . nl2br(h(api_maint_note()))
+                . (api_maint_until() !== ''
+                    ? '<br><span class="small">' . h((is_zh() ? '预计恢复：' : 'Expected back: ') . api_maint_until()) . '</span>'
+                    : '')
+                . "</div>\n";
+        }
+        if (function_exists('maintenance_active') && maintenance_active()) {
+            echo '<p class="msg error">'
+                . h(function_exists('lang') && is_zh() ? '维护中：' : 'Maintenance: ')
+                . nl2br(h(function_exists('maintenance_note') ? maintenance_note() : ''))
+                . "</p>\n";
+        }
+        if ($subtitle !== '') {
+            echo '<p class="sub">' . h($subtitle) . "</p>\n";
+        }
+        if ($ui2) {
+            // The navigation is already in the top bar; only the language and light/dark switches remain here.
             echo '<p class="nav">' . (function_exists('is_admin_area') && is_admin_area() && function_exists('admin_lang_switcher')
                 ? admin_lang_switcher() : language_switcher())
                 . (function_exists('is_admin_area') && is_admin_area() ? '' : ' &middot; ' . theme_switcher()) . "</p>\n";
+        } else {
+            if (!function_exists('theme_is_modern2') || !theme_is_modern2()) {
+                echo "<hr>\n<p class=\"nav\">" . $nav . "</p>\n";
+            }
+            if (!is_admin_area()) {
+                echo '<p class="nav">' . (function_exists('is_admin_area') && is_admin_area() && function_exists('admin_lang_switcher')
+                    ? admin_lang_switcher() : language_switcher())
+                    . (function_exists('is_admin_area') && is_admin_area() ? '' : ' &middot; ' . theme_switcher()) . "</p>\n";
+            }
+            echo "<hr>\n";
         }
-        echo "<hr>\n";
-    }
 
-    if (is_admin_area()) {
-        $admin = current_admin();
-        if ($admin !== null) {
-            echo '<p class="small">Signed in as <strong>' . h((string)$admin['username']) . '</strong>'
-                . ' &middot; last sign-in ' . h(format_date((string)($admin['last_login_at'] ?? ''))) . "</p>\n";
+        if (is_admin_area()) {
+            $admin = current_admin();
+            if ($admin !== null) {
+                echo '<p class="small">Signed in as <strong>' . h((string)$admin['username']) . '</strong>'
+                    . ' &middot; last sign-in ' . h(format_date((string)($admin['last_login_at'] ?? ''))) . "</p>\n";
+            }
         }
-    }
 
-    // In 2.0 the <h1> already carries the page title, so it is not repeated as an <h2> (the home page keeps it).
-    if (!$ui2 || $fdIsHome) {
-        echo '<h2>' . h($title) . "</h2>\n";
+        // In 2.0 the <h1> already carries the page title, so it is not repeated as an <h2> on interior pages.
+        if (!$ui2 || $fdIsHome) {
+            echo '<h2>' . h($title) . "</h2>\n";
+        }
     }
 
     foreach (take_flashes() as $flash) {
@@ -936,6 +1607,19 @@ function page_header(string $title): void
 
 function page_footer(): void
 {
+    if (function_exists('plain_active') && plain_active()) {
+        plain_page_footer();
+        return;
+    }
+
+    if (is_admin_area() && function_exists('theme_active') && theme_active() === 'vc') {
+        echo vc_admin_close();
+        echo "</body>\n</html>\n";
+        $fdAdminHtml = ob_get_clean();
+        echo admin_zh_translate_html(is_string($fdAdminHtml) ? $fdAdminHtml : '');
+        return;
+    }
+
     if (!empty($GLOBALS['FD_BODY_BUFFER'])) {
         $fdBody = (string)ob_get_clean();
         $GLOBALS['FD_BODY_BUFFER'] = false;
@@ -946,38 +1630,55 @@ function page_footer(): void
     if ($siteTitle === '') {
         $siteTitle = 'freedns.my';
     }
+    $fdVcSkin = function_exists('theme_active') && theme_active() === 'vc' && !is_admin_area();
+    $fdVcAuth = $fdVcSkin && function_exists('vc_is_auth_page') && vc_is_auth_page();
 
-    /*
-     * The advertisement under the application form. It is printed from here rather than from request.php so the
-     * page itself does not have to be touched: this runs on every page, and only the application page gets it.
-     * An empty slot shows the hiring notice instead, so the space never looks broken.
-     */
-    if (function_exists('ad_request_bottom')
-        && basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) === 'request.php'
-        && !is_admin_area()
-        && !theme_is_modern2()) {
-        echo ad_request_bottom();
-    }
+    if (!empty($GLOBALS['FD_VC_SHELL'])) {
+        echo vc_app_close();             // .vc-body, .vc-main, .vc-app
+    } elseif ($fdVcSkin) {
+        if ($fdVcAuth && function_exists('vcs_auth_close')) {
+            echo vcs_auth_close();
+        } else {
+            echo "</div>\n</main>\n";
+            if (function_exists('vcs_footer')) {
+                echo vcs_footer($siteTitle);
+            }
+        }
+    } else {
+        /*
+         * The advertisement under the application form. It is printed from here rather than from request.php so the
+         * page itself does not have to be touched: this runs on every page, and only the application page gets it.
+         */
+        if (function_exists('ad_request_bottom')
+            && in_array(basename((string)($_SERVER['SCRIPT_NAME'] ?? '')), ['request.php', 'new-domain.php'], true)
+            && !is_admin_area()
+            && !theme_is_modern2()) {
+            echo ad_request_bottom();
+        }
 
-    echo "<hr>\n<p class=\"small\">";
-    echo t('footer.tagline', h($siteTitle));
-    if ($contact !== '') {
-        echo ' ' . t('footer.contact') . ' <a href="mailto:' . h($contact) . '">' . h($contact) . '</a>.';
+        echo "<hr>\n<p class=\"small\">";
+        echo t('footer.tagline', h($siteTitle));
+        if ($contact !== '') {
+            echo ' ' . t('footer.contact') . ' <a href="mailto:' . h($contact) . '">' . h($contact) . '</a>.';
+        }
+        echo ' ' . t('footer.generated', h(date('Y-m-d H:i')), h(date_default_timezone_get()));
+        echo "</p>\n";
+        if (theme_is_modern2()) {
+            echo ui2_feedback($contact);
+        }
+        if (!is_admin_area()) {
+            // A second switch at the bottom, so a long page does not have to be scrolled back up.
+            echo '<p class="nav">' . theme_switcher() . "</p>\n";
+        }
+        echo "</div>\n";          // .wrap
     }
-    echo ' ' . t('footer.generated', h(date('Y-m-d H:i')), h(date_default_timezone_get()));
-    echo "</p>\n";
-    if (theme_is_modern2()) {
-        echo ui2_feedback($contact);
-    }
-
-    if (!is_admin_area()) {
-        // A second switch at the bottom, so a long page does not have to be scrolled back up.
-        echo '<p class="nav">' . theme_switcher() . "</p>\n";
-    }
-
-    echo "</div>\n";
     if (!empty($GLOBALS['FD_UI2_SHELL'])) {
         echo "</div>\n";          // the shell that holds the console menu and the page
+    }
+    if (!is_admin_area()
+        && basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) !== 'chat.php'
+        && function_exists('chat_widget_html')) {
+        echo chat_widget_html();
     }
     echo "</body>\n</html>\n";
 }

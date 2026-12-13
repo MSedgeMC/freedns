@@ -182,7 +182,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-        $result = user_register($values['username'], $values['email'], $password, lang());
+            $result = user_register($values['username'], $values['email'], $password, lang(), (string)$values['invite']);
         if (!empty($result['ok'])) {
             $done   = true;
             if (!empty($inviteRow)) {
@@ -197,6 +197,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     (string)$inviteRow['code'] . ' by ' . (string)$values['username']);
             }
             $mailed = !empty($result['mailed']);
+            try {
+                $newUser = $result['user'] ?? null;
+                if ($newUser !== null && function_exists('site_message_send')) {
+                    site_message_send((int)$newUser['id'],
+                        (function_exists('is_zh') && is_zh()) ? '欢迎加入 FreeDns' : 'Welcome to FreeDns',
+                        (function_exists('is_zh') && is_zh())
+                            ? "你的账号已经创建。\n\n下一步：\n1. 验证邮箱（如果还没完成）\n2. 在「新域名」里选择后缀并注册你的第一个域名\n3. 在域名面板里添加解析记录\n\n如果遇到问题，可以从控制台的「站内消息」或文档中心联系我们。"
+                            : "Your account has been created.\n\nNext steps:\n1. Verify your e-mail address if you have not already\n2. Use \"New domain\" to pick a suffix and register your first name\n3. Add DNS records from the domain panel\n\nIf you need help, use the Messages page in the console or the documentation.",
+                        'account/new-domain.php', 'welcome');
+                }
+            } catch (Throwable $e) {
+                // the mailbox must never break registration
+            }
         } else {
             $errors[] = t((string)$result['error']);
         }
@@ -235,8 +248,11 @@ else:
 
 <label for="email"><?= h(t('account.email')) ?></label>
 <input type="text" id="email" name="email" value="<?= h($values['email']) ?>" maxlength="190"
+       autocomplete="email" required>
+
 <label for="invite"><?= h(t('invite.code')) ?></label>
 <input type="text" id="invite" name="invite" maxlength="32" autocomplete="off"
+       value="<?= h((string)$values['invite']) ?>" placeholder="FD-XXXX-XXXX">
 <p class="hint">
   <?php $fdInviteUrl = trim((string)setting('invite_github_url', '')); ?>
   <?= h(function_exists('is_zh') && is_zh()
@@ -246,9 +262,7 @@ else:
   <br><a href="<?= h($fdInviteUrl) ?>" rel="nofollow noopener" target="_blank"><?= h($fdInviteUrl) ?></a>
   <?php endif; ?>
 </p>
-<p class="hint"><?= h(t('invite.code_hint')) ?></p>
 
-       autocomplete="email" required>
 <p class="hint"><?= t('account.email_hint') ?></p>
 
 <label for="password"><?= h(t('account.password')) ?></label>
@@ -275,14 +289,45 @@ else:
 <p><input type="submit" value="<?= h(t('account.register_submit')) ?>"></p>
 </form>
 
-<?php if (github_available() && setting_bool('github_allow_signup', true)): ?>
-<h3><?= h(t('account.github_heading')) ?></h3>
-<p><?= h(t('account.github_signup_hint')) ?></p>
-<p><a href="<?= h(url('account/github.php')) ?>"><?= h(t('account.github_signup')) ?></a></p>
+<?php
+$fdVcSkin     = function_exists('theme_active') && theme_active() === 'vc';
+$fdZh         = function_exists('is_zh') && is_zh();
+$fdHasGithub  = github_available() && setting_bool('github_allow_signup', true);
+$fdHasNodeloc = nodeloc_configured() && nodeloc_columns_ready();
+$fdHasVcci    = vcci_configured() && vcci_columns_ready();
+if ($fdVcSkin && ($fdHasGithub || $fdHasNodeloc || $fdHasVcci)): ?>
+<div class="auth-sep"><span><?= h($fdZh ? '或' : 'or') ?></span></div>
+<div class="auth-providers">
+  <?php if ($fdHasGithub): ?>
+  <a class="btn-oauth" href="<?= h(url('account/github.php')) ?>">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.75 2.68 1.25 3.33.96.1-.74.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.7 0-1.26.45-2.29 1.18-3.1-.12-.29-.51-1.46.11-3.05 0 0 .96-.31 3.15 1.18a10.9 10.9 0 0 1 2.87-.39c.97 0 1.96.13 2.87.39 2.19-1.49 3.15-1.18 3.15-1.18.62 1.59.23 2.76.11 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.41-5.25 5.69.41.35.78 1.05.78 2.12 0 1.53-.01 2.76-.01 3.14 0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+    <span><?= h($fdZh ? '使用 GitHub 继续' : 'Continue with GitHub') ?></span>
+  </a>
+  <?php endif; ?>
+  <?php if ($fdHasNodeloc): ?>
+  <a class="btn-oauth" href="<?= h(url('account/nodeloc.php?do=login')) ?>">
+    <img class="oauth-logo oauth-logo--square" src="<?= h(app_base_url() . '/assets/logo-nodeloc.png') ?>" alt="" width="28" height="28" decoding="async">
+    <span><?= h($fdZh ? '使用 NodeLoc 继续' : 'Continue with NodeLoc') ?></span>
+  </a>
+  <?php endif; ?>
+  <?php if ($fdHasVcci): ?>
+  <a class="btn-oauth" href="<?= h(url('account/vcci-callback.php?do=login')) ?>">
+    <img class="oauth-logo" src="<?= h(app_base_url() . '/assets/logo-vc-nic.svg') ?>" alt="" width="28" height="28" decoding="async">
+    <span><?= h($fdZh ? '使用 VC.CI NIC 登录' : 'Login with VC.CI NIC') ?></span>
+  </a>
+  <?php endif; ?>
+</div>
+<div class="auth-note">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.4 8.2-8 9-4.6-.8-8-4-8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+  <p><?= h($fdZh
+      ? '用上面任一账号继续，第一次登录会自动创建本站账户；之后可以在控制台设置密码。'
+      : 'Continue with any of the accounts above: the first sign-in creates the local account, and you can set a password later.') ?></p>
+</div>
 <?php endif; ?>
 
-<p>
-<a href="<?= h(url('account/login.php')) ?>"><?= h(t('account.have_account')) ?></a> &middot;
+<p class="auth-links">
+<a href="<?= h(url('account/login.php')) ?>"><?= h(t('account.have_account')) ?></a>
+<span>·</span>
 <a href="<?= h(url('status.php')) ?>"><?= h(t('nav.status')) ?></a>
 </p>
 <?php

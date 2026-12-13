@@ -124,6 +124,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'bm_path_create' => null, 'bm_path_update' => null, 'bm_path_delete' => null,
             'bm_path_password' => null, 'bm_path_list' => null,
             'email_verify_minutes' => null, 'email_default_size_mb' => null,
+            'mail_domain' => null, 'email_default_boxes' => null, 'email_star_bonus' => null,
             'email_client_host' => null, 'email_webmail_url' => null,
             // The panel's own database: used to register a mail domain when its API cannot do it.
             'bm_pg_host' => null, 'bm_pg_port' => null, 'bm_pg_db' => null, 'bm_pg_user' => null,
@@ -640,7 +641,16 @@ own words are shown - and the path can be corrected in the settings below.</p>
        value="<?= h((string)setting('email_verify_minutes', '15')) ?>">
 <label for="email_default_size_mb">Size given to a new mailbox (MB)</label>
 <input type="text" id="email_default_size_mb" name="email_default_size_mb" maxlength="6" size="7"
-       value="<?= h((string)setting('email_default_size_mb', '1024')) ?>">
+       value="<?= h((string)setting('email_default_size_mb', '500')) ?>">
+<label for="mail_domain">Domain of the free mailboxes</label>
+<input type="text" id="mail_domain" name="mail_domain" maxlength="190"
+       value="<?= h((string)setting('mail_domain', 'vc.ci')) ?>">
+<label for="email_default_boxes">Mailboxes every verified account starts with</label>
+<input type="text" id="email_default_boxes" name="email_default_boxes" maxlength="3" size="5"
+       value="<?= h((string)setting('email_default_boxes', '1')) ?>">
+<label for="email_star_bonus">Extra mailboxes earned by starring the repository</label>
+<input type="text" id="email_star_bonus" name="email_star_bonus" maxlength="3" size="5"
+       value="<?= h((string)setting('email_star_bonus', '1')) ?>">
 <p><input type="submit" value="Save"></p>
 </form>
 

@@ -2,378 +2,299 @@
 declare(strict_types=1);
 
 /**
- * freedns.my - back office: the cloud servers holders bound (RainYun). Owner only.
+ * freedns.my - back office: cloud-server plan pool (Rainyun RCS), ported from vc.ci.
  *
- * The operator sees every binding with its expiry, can remove one, fills in the platform key and decides
- * which operations a holder may perform. Anything that costs money is only ever done here, never from a
- * holder's page; and reinstalling is off unless it is switched on below, because it destroys the data on
- * the instance.
- *
- * The back office is English-only, like the rest of it.
+ * The operator adds plans and pre-provisioned RCS ids, assigns a node to a holder, fills in the Rainyun
+ * panel credentials and can later change the expiry/status. Users buy from the console with STARs.
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
 
-// Withdrawn by the operator: business adjustment. The file stays so a bookmark explains itself.
-retired_page('
-我的云服务器
-');
-
 $admin = require_admin();
-require_owner('Bound cloud servers');
-$errors = [];
+require_owner('Cloud servers');
 
-$ready = function_exists('rainyun_tables_ready') && rainyun_tables_ready();
+$errors = [];
+$ready  = function_exists('servers_tables_ready') && servers_tables_ready();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
     csrf_verify();
-
     $action = strtolower((string)($_POST['action'] ?? ''));
 
-    if ($action === 'save') {
-        $changed = 0;
-        foreach ([
-            'rainyun_platform_key' => null,                   // free text
-            'rainyun_remind_days'  => [1, 60],
-        ] as $key => $range) {
-            $value = (string)($_POST[$key] ?? '');
-            if (is_array($range)) {
-                $number = (int)$value;
-                if ($number < $range[0] || $number > $range[1]) {
-                    $errors[] = $key . ' must be between ' . $range[0] . ' and ' . $range[1] . '.';
-                    continue;
-                }
-                $value = (string)$number;
-            }
-            if ((string)setting($key, '') !== $value) {
-                set_setting($key, $value);
-                $changed++;
-            }
-        }
-        foreach (['rainyun_enabled', 'rainyun_allow_power', 'rainyun_allow_reinstall', 'rainyun_allow_backup',
-            'rainyun_allow_firewall'] as $key) {
-            $value = isset($_POST[$key]) ? '1' : '0';
-            if ((string)setting($key, $key === 'rainyun_allow_reinstall' ? '0' : '1') !== $value) {
-                set_setting($key, $value);
-                $changed++;
-            }
-        }
-        if ($errors === []) {
-            log_action('settings_updated', 'settings', null, 'cloud servers: ' . $changed . ' value(s)');
-            flash($changed === 0 ? 'Nothing changed.' : 'Saved.', 'ok');
-            redirect('servers.php');
-        }
-    }
-
-    if ($action === 'test') {
-        $key = trim((string)setting('rainyun_platform_key', ''));
-        if ($key === '') {
-            $errors[] = 'Fill in the platform key first (and save).';
-        } else {
-            // The list call needs "options", whose value the documentation never shows: the helper tries
-            // several spellings and remembers the one that works.
-            $answer = rainyun_list_instances($key);
-            if ($answer['ok']) {
-                $hint = $answer['options'] === ''
-                    ? 'it answers without "options"'
-                    : 'it wants options=' . $answer['options'];
-                flash('The platform key works: ' . count($answer['rows']) . ' instance(s) visible, ' . $hint . '.', 'ok');
-                log_action('rainyun_key_test', 'settings', null, 'ok (' . $hint . ')');
-                redirect('servers.php');
-            }
-            $errors[] = 'The platform key was refused. Every spelling of "options" was tried:'
-                . "\n" . $answer['error'];
-            log_action('rainyun_key_test', 'settings', null, 'refused: ' . substr($answer['error'], 0, 200));
-        }
-    }
-
-    if ($action === 'attach') {
-        $result = rainyun_attach((string)($_POST['remote_id'] ?? ''), trim((string)($_POST['label'] ?? '')),
-            (string)$admin['username']);
-        if ($result['ok']) {
-            flash('The instance was registered. Assign it to an account below.', 'ok');
-            redirect('servers.php');
+    if ($action === 'plan_save') {
+        $id = (int)($_POST['id'] ?? 0);
+        $result = server_plan_save($_POST, $id > 0 ? $id : null);
+        if (!empty($result['ok'])) {
+            flash($id > 0 ? 'Plan updated.' : 'Plan created.', 'ok');
+            redirect('servers.php?plan=' . (int)$result['id']);
         }
         $errors[] = $result['error'];
+    }
+
+    if ($action === 'plan_toggle') {
+        server_plan_toggle((int)($_POST['id'] ?? 0));
+        redirect('servers.php');
+    }
+
+    if ($action === 'node_add') {
+        $result = server_node_add((int)($_POST['plan_id'] ?? 0), (string)($_POST['rcs_id'] ?? ''),
+            !empty($_POST['verify']));
+        flash(!empty($result['ok']) ? 'Node added.' : (string)$result['error'],
+            !empty($result['ok']) ? 'ok' : 'error');
+        redirect('servers.php?plan=' . (int)($_POST['plan_id'] ?? 0));
+    }
+
+    if ($action === 'node_remove') {
+        $result = server_node_remove((int)($_POST['node_id'] ?? 0));
+        flash(!empty($result['ok']) ? 'Node removed.' : (string)$result['error'],
+            !empty($result['ok']) ? 'ok' : 'error');
+        redirect('servers.php?plan=' . (int)($_POST['plan_id'] ?? 0));
     }
 
     if ($action === 'assign') {
-        $binding = rainyun_binding_by_id((int)($_POST['id'] ?? 0));
-        if ($binding === null) {
-            $errors[] = 'That instance is not registered.';
-        } else {
-            $result = rainyun_assign($binding, (int)($_POST['user_id'] ?? 0),
-                strtolower((string)($_POST['level'] ?? 'read')), (string)$admin['username']);
-            if ($result['ok']) {
-                flash((int)($_POST['user_id'] ?? 0) > 0
-                    ? 'Assigned. The holder sees it now.'
-                    : 'Taken back: nobody sees that instance any more.', 'ok');
-                redirect('servers.php');
-            }
-            $errors[] = $result['error'];
+        $needle = trim((string)($_POST['user'] ?? ''));
+        $user = ctype_digit($needle)
+            ? db_one('SELECT * FROM users WHERE id = ?', [(int)$needle])
+            : db_one('SELECT * FROM users WHERE username = ? OR email = ? LIMIT 1', [$needle, $needle]);
+        if ($user === null) {
+            flash('No account matches "' . $needle . '".', 'error');
+            redirect('servers.php?plan=' . (int)($_POST['plan_id'] ?? 0));
         }
+        $result = server_assign(
+            (int)($_POST['plan_id'] ?? 0),
+            (int)($_POST['node_id'] ?? 0),
+            (int)$user['id'],
+            max(1, (int)($_POST['months'] ?? 1)),
+            trim((string)($_POST['panel_url'] ?? '')),
+            trim((string)($_POST['panel_username'] ?? '')),
+            (string)($_POST['panel_password'] ?? '')
+        );
+        flash(!empty($result['ok']) ? 'Server assigned.' : (string)$result['error'],
+            !empty($result['ok']) ? 'ok' : 'error');
+        redirect('servers.php?plan=' . (int)($_POST['plan_id'] ?? 0));
     }
 
-    if ($action === 'approve' || $action === 'reject') {
-        $requestId = (int)($_POST['request_id'] ?? 0);
-        $binding   = rainyun_binding_by_id((int)($_POST['binding_id'] ?? 0));
-        $result = rainyun_request_decide($requestId, $action === 'approve',
-            trim((string)($_POST['reason'] ?? '')), (string)$admin['username'],
-            $action === 'approve' ? $binding : null, strtolower((string)($_POST['level'] ?? 'read')));
-        if ($result['ok']) {
-            flash($action === 'approve' ? 'Approved and assigned; the holder was told by mail.'
-                : 'Rejected; the holder was told by mail.', 'ok');
-            redirect('servers.php');
+    if ($action === 'server_update') {
+        $id = (int)($_POST['id'] ?? 0);
+        $expires = trim((string)($_POST['expires_at'] ?? ''));
+        $status  = (string)($_POST['status'] ?? 'active');
+        if ($expires !== '' && strtotime($expires) === false) {
+            flash('The expiry date is not valid.', 'error');
+            redirect('servers.php?server=' . $id);
         }
-        $errors[] = $result['error'];
+        if (!in_array($status, ['active', 'suspended', 'expired'], true)) {
+            $status = 'active';
+        }
+        server_update($id, [
+            'expires_at'     => $expires !== '' ? date('Y-m-d H:i:s', strtotime($expires)) : server_now(),
+            'status'         => $status,
+            'panel_url'      => trim((string)($_POST['panel_url'] ?? '')) ?: server_panel_url(),
+            'panel_username' => trim((string)($_POST['panel_username'] ?? '')),
+            'panel_password' => trim((string)($_POST['panel_password'] ?? '')),
+        ]);
+        flash('Server updated.', 'ok');
+        redirect('servers.php?server=' . $id);
     }
 
-    if ($action === 'sync' || $action === 'unbind') {
-        $binding = rainyun_binding_by_id((int)($_POST['id'] ?? 0));
-        if ($binding === null) {
-            $errors[] = 'That binding does not exist.';
-        } elseif ($action === 'sync') {
-            $result = rainyun_sync($binding, true);
-            if ($result['ok']) {
-                flash('Synced: ' . (string)($binding['name'] ?? '') . '.', 'ok');
-                redirect('servers.php');
-            }
-            $errors[] = 'Sync failed: ' . $result['error'];
-        } else {
-            rainyun_unbind($binding, true);
-            log_action('server_unbind_admin', 'server', (int)$binding['id'],
-                'Removed by ' . (string)$admin['username']);
-            flash('The binding was removed (the server itself is untouched).', 'ok');
-            redirect('servers.php');
-        }
+    if ($action === 'api_key') {
+        $key = trim((string)($_POST['api_key'] ?? ''));
+        set_setting('servers_rainyun_key', $key);
+        log_action('servers_api_key', 'settings', null, $key === '' ? 'cleared' : 'updated');
+        flash($key === '' ? 'Rainyun key cleared.' : 'Rainyun key saved.', 'ok');
+        redirect('servers.php');
     }
 }
 
-if (!$ready) {
-    page_header('Bound cloud servers');
-    echo '<div class="msg error">The tables of this feature are missing; import '
-        . '<code>upgrade-servers.sql</code> (the <a href="' . h(url('selftest.php')) . '">self test</a> can '
-        . 'apply it for you).</div>';
-    page_footer();
-    exit;
+$plans = $ready ? server_plans(false) : [];
+$selectedPlanId = (int)($_GET['plan'] ?? 0);
+$plan = $ready && $selectedPlanId > 0 ? server_plan($selectedPlanId) : null;
+$nodes = $plan !== null ? server_nodes((int)$plan['id']) : [];
+$servers = $ready ? (db_all(
+    "SELECT s.*, p.name AS plan_name, u.username, u.email
+       FROM servers s
+       JOIN server_plans p ON p.id = s.plan_id
+       LEFT JOIN users u ON u.id = s.user_id
+      ORDER BY s.id DESC LIMIT 300"
+) ?: []) : [];
+$selectedServerId = (int)($_GET['server'] ?? 0);
+$editServer = $ready && $selectedServerId > 0 ? server_any($selectedServerId) : null;
+$editPlan = null;
+if ($plan !== null) {
+    $editPlan = $plan;
+} elseif ($ready) {
+    $editPlan = null;
 }
+$keySet = function_exists('server_rainyun_key') && server_rainyun_key() !== '';
 
-$bindings = rainyun_bindings_all();
-$actions  = rainyun_actions(60);
-$soon     = 0;
-foreach ($bindings as $row) {
-    $left = rainyun_days_left($row['expires_at'] === null ? null : (string)$row['expires_at']);
-    if ($left !== null && $left <= (int)setting('rainyun_remind_days', '7')) {
-        $soon++;
-    }
-}
-$cryptoOk = rainyun_crypto_ready();
-
-page_header('Bound cloud servers');
+page_header('Cloud servers');
 ?>
+<h1>Cloud servers</h1>
 <p>
-Servers the holders bound with their own RainYun key. The registry stores that key encrypted, reads the
-instance with it (state, specs, expiry), reminds the holder before it runs out, and - if you allow it -
-starts, stops, reboots or reinstalls the instance. <strong>The platform never buys or renews anything.</strong>
+  Plans below are the public shop. Each server is one pre-provisioned Rainyun RCS id; assign a node to a
+  holder, fill in the panel account and the holder sees it in the console. Users pay STARs, renewals charge
+  the plan's renew price, and Rainyun billing stays on the platform account.
 </p>
-<?php if (!$cryptoOk): ?>
-<div class="msg error">OpenSSL with AES-256-GCM is not available in this PHP build, so no key can be stored
-safely and binding is refused. Ask your host to enable the openssl extension.</div>
-<?php endif; ?>
 <?= error_list($errors) ?>
-
-<h2>Settings</h2>
-<form method="post" action="servers.php">
-<?= csrf_field() ?>
-<input type="hidden" name="action" value="save">
-<p>
-  <input type="checkbox" id="rainyun_enabled" name="rainyun_enabled" value="1"<?= setting_bool('rainyun_enabled', true) ? ' checked' : '' ?>>
-  <label class="inline" for="rainyun_enabled">Offer "My cloud servers" in the console</label>
-</p>
-<p>
-  <input type="checkbox" id="rainyun_allow_power" name="rainyun_allow_power" value="1"<?= setting_bool('rainyun_allow_power', true) ? ' checked' : '' ?>>
-  <label class="inline" for="rainyun_allow_power">A holder may start, stop and restart his own instance</label>
-</p>
-<p>
-  <input type="checkbox" id="rainyun_allow_reinstall" name="rainyun_allow_reinstall" value="1"<?= setting_bool('rainyun_allow_reinstall', false) ? ' checked' : '' ?>>
-  <label class="inline" for="rainyun_allow_reinstall">A holder may reinstall / change the system, restore or
-  delete a backup (destroys data - leave this off unless you mean it)</label>
-</p>
-<p>
-  <input type="checkbox" id="rainyun_allow_backup" name="rainyun_allow_backup" value="1"<?= setting_bool('rainyun_allow_backup', true) ? ' checked' : '' ?>>
-  <label class="inline" for="rainyun_allow_backup">A holder may create a backup and cancel a running one
-  (safe; restoring and deleting stay behind the switch above)</label>
-</p>
-<p>
-  <input type="checkbox" id="rainyun_allow_firewall" name="rainyun_allow_firewall" value="1"<?= setting_bool('rainyun_allow_firewall', true) ? ' checked' : '' ?>>
-  <label class="inline" for="rainyun_allow_firewall">A holder may change the firewall of his instance
-  (his own rules - a wrong one can lock him out of his server, so every change is logged)</label>
-</p>
-<label for="rainyun_remind_days">Remind this many days before the expiry (1-60)</label>
-<input type="text" id="rainyun_remind_days" name="rainyun_remind_days" maxlength="2"
-       value="<?= (int)setting('rainyun_remind_days', '7') ?>">
-<label for="rainyun_platform_key">Platform API key (yours; read-only rights are enough)</label>
-<input type="text" id="rainyun_platform_key" name="rainyun_platform_key" maxlength="190" autocomplete="off"
-       value="<?= h((string)setting('rainyun_platform_key', '')) ?>">
-<p class="hint">
-This key is kept in the settings table and is only used by the back office (for example the connection test
-below). A holder's own key is stored separately, encrypted with AES-256-GCM, and is never shown again.
-</p>
-<p><input type="submit" value="Save these settings"></p>
-</form>
-<form method="post" action="servers.php">
-  <?= csrf_field() ?>
-  <input type="hidden" name="action" value="test">
-  <input type="submit" value="Test the platform key">
-</form>
-
-<h2>Register an instance</h2>
-<p class="hint">
-Paste the instance id from the RainYun console. The name, specs, state and expiry date are read with the
-platform key; the instance is registered <strong>without a holder</strong> and is assigned further down.
-Holders never hand over a key any more.
-</p>
-<form method="post" action="servers.php">
-<?= csrf_field() ?>
-<input type="hidden" name="action" value="attach">
-<label for="remote_id">Instance id</label>
-<input type="text" id="remote_id" name="remote_id" maxlength="64" autocomplete="off" placeholder="12345">
-<label for="label">Your own name for it (optional)</label>
-<input type="text" id="label" name="label" maxlength="64" placeholder="web-01">
-<p><input type="submit" value="Register it"></p>
-</form>
-
-<?php $pendingRequests = rainyun_requests_pending(); ?>
-<h2>Requests from holders (<?= count($pendingRequests) ?>)</h2>
-<?php if ($pendingRequests === []): ?>
-<p>Nothing waiting.</p>
-<?php else: ?>
-<?php $allBindings = rainyun_bindings_all(500); ?>
-<?php foreach ($pendingRequests as $req): ?>
-<div class="msg info">
-  <strong><?= h((string)$req['username']) ?></strong> &lt;<?= h((string)$req['email']) ?>&gt;
-  &middot; <?= h((string)$req['created_at']) ?>
-  <div class="small">
-    instance he names: <?= trim((string)($req['remote_id'] ?? '')) === ''
-        ? '<em>none - pick one for him</em>' : '<code>' . h((string)$req['remote_id']) . '</code>' ?>
-  </div>
-  <div><?= nl2br(h(shorten((string)$req['purpose'], 500))) ?></div>
-</div>
-<form method="post" action="servers.php">
-  <?= csrf_field() ?>
-  <input type="hidden" name="request_id" value="<?= (int)$req['id'] ?>">
-  <label for="b<?= (int)$req['id'] ?>">Hand over which instance?</label>
-  <select id="b<?= (int)$req['id'] ?>" name="binding_id">
-    <option value="0">- choose -</option>
-    <?php foreach ($allBindings as $option): ?>
-    <option value="<?= (int)$option['id'] ?>"<?= trim((string)($req['remote_id'] ?? '')) !== ''
-        && (string)$option['remote_id'] === trim((string)$req['remote_id']) ? ' selected' : '' ?>>
-      #<?= (int)$option['id'] ?> <?= h((string)($option['name'] ?? '')) ?>
-      (<?= h((string)$option['remote_id']) ?>)<?= (int)($option['user_id'] ?? 0) > 0
-          ? ' - already with ' . h((string)($option['username'] ?? ('#' . (int)$option['user_id']))) : '' ?>
-    </option>
-    <?php endforeach; ?>
-  </select>
-  <label for="l<?= (int)$req['id'] ?>">Level</label>
-  <select id="l<?= (int)$req['id'] ?>" name="level">
-    <option value="read">read-only (he may look, not touch)</option>
-    <option value="full">full (he may start, stop, back up, firewall)</option>
-  </select>
-  <input type="submit" name="action" value="approve">
-  <input type="text" name="reason" maxlength="190" placeholder="reason, if rejected">
-  <input type="submit" name="action" value="reject">
-</form>
-<?php endforeach; ?>
-<p class="hint">Approving assigns the instance to that account straight away and mails the holder; rejecting
-mails your reason. Reinstalling and restoring stay behind the switches above.</p>
+<?php if (!$ready): ?>
+<div class="msg error">The server tables are missing. Import <code>upgrade-servers.sql</code> first.</div>
 <?php endif; ?>
 
-<h2>Bound servers (<?= count($bindings) ?><?= $soon > 0 ? ', ' . $soon . ' expiring soon' : '' ?>)</h2>
-<?php if ($bindings === []): ?>
-<p>Nobody bound a server yet.</p>
-<?php else: ?>
+<h2>Rainyun API</h2>
+<form method="post" action="servers.php">
+  <?= csrf_field() ?>
+  <input type="hidden" name="action" value="api_key">
+  <label for="api_key">Platform API key (empty = clear)</label>
+  <input type="password" id="api_key" name="api_key" autocomplete="new-password" placeholder="<?= $keySet ? 'A key is already saved' : 'Not configured' ?>">
+  <p><input type="submit" value="Save key"></p>
+  <p class="hint"><?= $keySet ? 'A Rainyun key is configured.' : 'No key yet: node verification and live status/actions will fail until it is filled in.' ?></p>
+</form>
+
+<h2>Plans</h2>
 <table>
-  <tr><th>#</th><th>Account</th><th>Instance</th><th>Specs</th><th>State</th><th>Expires</th><th>Left</th>
-      <th>Key</th><th>Synced</th><th></th></tr>
-  <?php foreach ($bindings as $row): ?>
-  <?php
-  $left = rainyun_days_left($row['expires_at'] === null ? null : (string)$row['expires_at']);
-  $warn = $left !== null && $left <= (int)setting('rainyun_remind_days', '7');
-  ?>
+  <tr><th>Name</th><th>CPU / RAM / Disk</th><th>Price</th><th>Renew</th><th>Stock</th><th>Status</th><th></th></tr>
+  <?php foreach ($plans as $p): ?>
   <tr>
-    <td><?= (int)$row['id'] ?></td>
-    <td><?= h((string)($row['username'] ?? '')) ?><br><span class="small"><?= h((string)($row['email'] ?? '')) ?></span></td>
-    <td><code><?= h((string)($row['name'] ?? '')) ?></code><br>
-        <span class="small">ID <?= h((string)$row['remote_id']) ?>
-        <?= trim((string)($row['label'] ?? '')) === '' ? '' : ' &middot; ' . h((string)$row['label']) ?></span></td>
-    <td class="small"><?= h((string)($row['specs'] ?? '')) ?></td>
-    <td><?= h((string)($row['status'] ?? '')) ?></td>
-    <td><?= h((string)($row['expires_at'] ?? '-')) ?></td>
-    <td><?= $left === null ? '-' : ($left < 0
-        ? '<span class="err">expired</span>'
-        : '<span class="' . ($warn ? 'err' : 'ok') . '">' . (int)$left . ' d</span>') ?></td>
-    <td><code>…<?= h((string)($row['key_hint'] ?? '')) ?></code></td>
-    <td class="small"><?= h((string)($row['last_synced_at'] ?? '-')) ?>
-        <?php if (trim((string)($row['sync_error'] ?? '')) !== ''): ?>
-        <br><span class="err"><?= h((string)$row['sync_error']) ?></span>
-        <?php endif; ?></td>
-    <td class="actions">
-      <?php $accountsReady = true; ?>
-      <form class="inline" method="post" action="servers.php">
-        <?= csrf_field() ?>
-        <input type="hidden" name="action" value="assign">
-        <input type="hidden" name="id" value="<?= (int)$row['id'] ?>">
-        <input type="text" name="user_id" value="<?= (int)($row['user_id'] ?? 0) ?>" maxlength="6" size="6"
-               placeholder="account">
-        <select name="level">
-          <option value="read"<?= strtolower((string)($row['access_level'] ?? 'read')) === 'read' ? ' selected' : '' ?>>read</option>
-          <option value="full"<?= strtolower((string)($row['access_level'] ?? '')) === 'full' ? ' selected' : '' ?>>full</option>
-        </select>
-        <input type="submit" value="Assign">
-      </form>
-      <form class="inline" method="post" action="servers.php">
-        <?= csrf_field() ?><input type="hidden" name="action" value="sync">
-        <input type="hidden" name="id" value="<?= (int)$row['id'] ?>">
-        <input type="submit" value="Sync">
-      </form>
-      <form class="inline" method="post" action="servers.php">
-        <?= csrf_field() ?><input type="hidden" name="action" value="unbind">
-        <input type="hidden" name="id" value="<?= (int)$row['id'] ?>">
-        <input type="submit" value="Remove">
+    <td><strong><?= h((string)$p['name']) ?></strong><br><span class="small"><?= h((string)$p['region']) ?></span></td>
+    <td><?= (int)$p['cpu'] ?> vCPU / <?= (int)$p['memory_gb'] ?> GB / <?= (int)$p['disk_gb'] ?> GB</td>
+    <td><?= (int)$p['price_stars'] ?> STAR / <?= (int)$p['duration_months'] ?> month(s)</td>
+    <td><?= (int)$p['renew_stars'] ?> STAR</td>
+    <td><?= (int)$p['stock'] ?></td>
+    <td><?= h((string)$p['status']) ?></td>
+    <td><a href="servers.php?plan=<?= (int)$p['id'] ?>">Edit</a>
+      <form method="post" action="servers.php" style="display:inline">
+        <?= csrf_field() ?><input type="hidden" name="action" value="plan_toggle">
+        <input type="hidden" name="id" value="<?= (int)$p['id'] ?>">
+        <input type="submit" value="Toggle">
       </form>
     </td>
   </tr>
-  <?php if (trim((string)($row['detail'] ?? '')) !== ''): ?>
-  <tr><td></td><td colspan="9" class="small">
-    <details><summary>raw answer from RainYun (check the field names here if the expiry stays empty)</summary>
-    <pre class="wrap code-block"><?= h(shorten((string)$row['detail'], 1500)) ?></pre></details></td></tr>
-  <?php endif; ?>
   <?php endforeach; ?>
 </table>
-<p class="hint">
-The reminder goes out from the same cron call as the publishing watchdog:
-<code>/alert-cron.php?key=&lt;cron key&gt;</code>. A holder is mailed at most once every three days per
-instance.
-</p>
-<?php endif; ?>
 
-<h2>What was done to them (latest 60)</h2>
-<?php if ($actions === []): ?>
-<p>Nothing yet.</p>
-<?php else: ?>
+<h3><?= $plan !== null ? 'Edit plan #' . (int)$plan['id'] : 'Create a plan' ?></h3>
+<form method="post" action="servers.php">
+  <?= csrf_field() ?>
+  <input type="hidden" name="action" value="plan_save">
+  <?php if ($plan !== null): ?><input type="hidden" name="id" value="<?= (int)$plan['id'] ?>"><?php endif; ?>
+  <?php $pv = static fn(string $k, string $d = ''): string => (string)($plan[$k] ?? $d); ?>
+  <label>Name</label><input type="text" name="name" size="40" required value="<?= h($pv('name')) ?>">
+  <label>Region</label><input type="text" name="region" size="30" value="<?= h($pv('region')) ?>">
+  <label>CPU cores / RAM GB / Disk GB</label>
+  <input type="text" name="cpu" size="5" value="<?= h($pv('cpu', '1')) ?>">
+  <input type="text" name="memory_gb" size="5" value="<?= h($pv('memory_gb', '1')) ?>">
+  <input type="text" name="disk_gb" size="6" value="<?= h($pv('disk_gb', '10')) ?>">
+  <label>Bandwidth up / down (Mbps, 0 = unlimited)</label>
+  <input type="text" name="bandwidth_up" size="5" value="<?= h($pv('bandwidth_up', '0')) ?>">
+  <input type="text" name="bandwidth_down" size="5" value="<?= h($pv('bandwidth_down', '0')) ?>">
+  <label>Traffic GB/month (0 = unlimited)</label><input type="text" name="traffic_gb" size="6" value="<?= h($pv('traffic_gb', '0')) ?>">
+  <label>IPv4 / IPv6 count</label>
+  <input type="text" name="ipv4" size="4" value="<?= h($pv('ipv4', '1')) ?>">
+  <input type="text" name="ipv6" size="4" value="<?= h($pv('ipv6', '0')) ?>">
+  <label>Price STAR / renew STAR / duration months</label>
+  <input type="text" name="price_stars" size="6" value="<?= h($pv('price_stars', '0')) ?>">
+  <input type="text" name="renew_stars" size="6" value="<?= h($pv('renew_stars', '0')) ?>">
+  <input type="text" name="duration_months" size="4" value="<?= h($pv('duration_months', '1')) ?>">
+  <label>Sort</label><input type="text" name="sort" size="4" value="<?= h($pv('sort', '0')) ?>">
+  <label>Status</label>
+  <select name="status">
+    <option value="listed"<?= $pv('status', 'listed') === 'listed' ? ' selected' : '' ?>>listed</option>
+    <option value="hidden"<?= $pv('status') === 'hidden' ? ' selected' : '' ?>>hidden</option>
+  </select>
+  <label><input type="checkbox" name="filing_required" value="1"<?= (int)$pv('filing_required') === 1 ? ' checked' : '' ?>> Requires filing</label>
+  <label>Notes</label><textarea name="notes" rows="3"><?= h($pv('notes')) ?></textarea>
+  <p><input type="submit" value="<?= $plan !== null ? 'Save plan' : 'Create plan' ?>"></p>
+</form>
+
+<?php if ($plan !== null): ?>
+<h2>Node pool: <?= h((string)$plan['name']) ?></h2>
 <table>
-  <tr><th>When</th><th>Account</th><th>Instance</th><th>Action</th><th>Result</th><th>Message</th></tr>
-  <?php foreach ($actions as $row): ?>
+  <tr><th>#</th><th>RCS id</th><th>Status</th><th>Server</th><th>Assigned</th><th></th></tr>
+  <?php foreach ($nodes as $node): ?>
   <tr>
-    <td class="small"><?= h((string)$row['created_at']) ?></td>
-    <td class="small"><?= h((string)($row['username'] ?? ('#' . (int)$row['user_id']))) ?></td>
-    <td class="small">#<?= (int)$row['binding_id'] ?></td>
-    <td><?= h((string)$row['action']) ?></td>
-    <td><?= (string)$row['result'] === 'ok' ? '<span class="ok">ok</span>' : '<span class="err">' . h((string)$row['result']) . '</span>' ?></td>
-    <td class="small"><?= h((string)($row['message'] ?? '')) ?></td>
+    <td><?= (int)$node['id'] ?></td>
+    <td class="mono"><?= h((string)$node['rcs_id']) ?></td>
+    <td><?= h((string)$node['status']) ?></td>
+    <td><?= (int)($node['server_id'] ?? 0) ?: '-' ?></td>
+    <td class="small"><?= h((string)($node['assigned_at'] ?? '-')) ?></td>
+    <td><?php if ((string)$node['status'] === 'available'): ?>
+      <form method="post" action="servers.php" style="display:inline">
+        <?= csrf_field() ?><input type="hidden" name="action" value="node_remove">
+        <input type="hidden" name="plan_id" value="<?= (int)$plan['id'] ?>">
+        <input type="hidden" name="node_id" value="<?= (int)$node['id'] ?>">
+        <input type="submit" value="Remove">
+      </form>
+    <?php endif; ?></td>
   </tr>
   <?php endforeach; ?>
 </table>
+<form method="post" action="servers.php">
+  <?= csrf_field() ?>
+  <input type="hidden" name="action" value="node_add">
+  <input type="hidden" name="plan_id" value="<?= (int)$plan['id'] ?>">
+  <label>RCS id</label><input type="text" name="rcs_id" size="18" required>
+  <label><input type="checkbox" name="verify" value="1"> Verify with Rainyun (needs the platform key)</label>
+  <input type="submit" value="Add node">
+</form>
+
+<h3>Assign a node</h3>
+<form method="post" action="servers.php">
+  <?= csrf_field() ?>
+  <input type="hidden" name="action" value="assign">
+  <input type="hidden" name="plan_id" value="<?= (int)$plan['id'] ?>">
+  <label>User (username, e-mail or id)</label><input type="text" name="user" size="30" required>
+  <label>Node</label>
+  <select name="node_id" required>
+    <option value="">Pick an available node</option>
+    <?php foreach ($nodes as $node): if ((string)$node['status'] !== 'available') continue; ?>
+    <option value="<?= (int)$node['id'] ?>">#<?= (int)$node['id'] ?> / <?= h((string)$node['rcs_id']) ?></option>
+    <?php endforeach; ?>
+  </select>
+  <label>Months</label><input type="text" name="months" size="4" value="1">
+  <label>Panel URL</label><input type="text" name="panel_url" size="50" placeholder="<?= h(server_panel_url()) ?>">
+  <label>Panel username / password</label>
+  <input type="text" name="panel_username" size="24">
+  <input type="text" name="panel_password" size="24">
+  <p><input type="submit" value="Assign server"></p>
+</form>
 <?php endif; ?>
+
+<h2>All servers</h2>
+<table>
+  <tr><th>#</th><th>User</th><th>Plan</th><th>RCS</th><th>Status</th><th>Expires</th><th></th></tr>
+  <?php foreach ($servers as $srv): ?>
+  <tr>
+    <td><?= (int)$srv['id'] ?></td>
+    <td><?= h((string)($srv['username'] ?? '')) ?><br><span class="small"><?= h((string)($srv['email'] ?? '')) ?></span></td>
+    <td><?= h((string)($srv['plan_name'] ?? '')) ?></td>
+    <td class="mono"><?= h((string)$srv['rcs_id']) ?></td>
+    <td><?= h((string)$srv['status']) ?></td>
+    <td class="small"><?= h((string)$srv['expires_at']) ?></td>
+    <td><a href="servers.php?server=<?= (int)$srv['id'] ?>">Edit</a></td>
+  </tr>
+  <?php endforeach; ?>
+</table>
+
+<?php if ($editServer !== null): ?>
+<h2>Edit server #<?= (int)$editServer['id'] ?>: <?= h((string)($editServer['plan_name'] ?? '')) ?></h2>
+<form method="post" action="servers.php">
+  <?= csrf_field() ?>
+  <input type="hidden" name="action" value="server_update">
+  <input type="hidden" name="id" value="<?= (int)$editServer['id'] ?>">
+  <label>Expires at (Y-m-d H:i:s)</label>
+  <input type="text" name="expires_at" size="22" value="<?= h((string)$editServer['expires_at']) ?>">
+  <label>Status</label>
+  <select name="status">
+    <?php foreach (['active', 'suspended', 'expired'] as $st): ?>
+    <option value="<?= h($st) ?>"<?= (string)$editServer['status'] === $st ? ' selected' : '' ?>><?= h($st) ?></option>
+    <?php endforeach; ?>
+  </select>
+  <label>Panel URL</label><input type="text" name="panel_url" size="50" value="<?= h((string)$editServer['panel_url']) ?>">
+  <label>Panel username</label><input type="text" name="panel_username" size="30" value="<?= h((string)($editServer['panel_username'] ?? '')) ?>">
+  <label>Panel password</label><input type="text" name="panel_password" size="30" value="<?= h((string)($editServer['panel_password'] ?? '')) ?>">
+  <p><input type="submit" value="Save server"></p>
+</form>
+<?php endif; ?>
+
+<p class="hint">The backend is ported from vc.ci: users buy with STARs, renewals charge the plan's renew price,
+  and the Rainyun billing remains on the platform account.</p>
 <?php
 page_footer();

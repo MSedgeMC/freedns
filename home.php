@@ -113,7 +113,7 @@ $fdScore  = '';
 <h2><?= h(t('index.howto')) ?></h2>
 <ol>
   <li><?= t('index.step1') ?></li>
-  <li><?= t('index.step2', '<a href="' . h(url('request.php')) . '">' . h(t('nav.request')) . '</a>') ?></li>
+  <li><?= t('index.step2', '<a href="' . h(url('account/new-domain.php')) . '">' . h(t('nav.request')) . '</a>') ?></li>
   <li><?= t('index.step3') ?></li>
   <li><?= t('index.step4') ?></li>
   <li><?= t(

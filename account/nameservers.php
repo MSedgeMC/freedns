@@ -23,6 +23,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($domain === null) {
         $errors[] = t('val.ns_own');
+    } elseif (function_exists('zone_dns_frozen') && zone_dns_frozen((string)$domain['zone'])) {
+        $errors[] = function_exists('is_zh') && is_zh()
+            ? '该后缀的解析已冻结，只能查看，不能修改名称服务器。'
+            : 'DNS is frozen for this suffix: name servers are view-only.';
     } elseif ($action === 'clear') {
         $result = ns_clear($domain);
         if ($result['ok']) {
@@ -53,7 +57,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 /* ------------------------------------------------------------------ data */
 $eligible = [];
 foreach (user_domains($user) as $candidate) {
-    if ((string)$candidate['status'] === 'active' && ns_zone_allows((string)$candidate['zone'])) {
+    if ((string)$candidate['status'] === 'active' && ns_zone_allows((string)$candidate['zone'])
+        && !(function_exists('zone_dns_frozen') && zone_dns_frozen((string)$candidate['zone']))) {
         $eligible[] = $candidate;
     }
 }
@@ -74,7 +79,7 @@ if ($zone !== '' && !in_array($zone, $zones, true)) {
 }
 
 $one = null;
-$wantId = (int)($_GET['domain'] ?? ($_POST['domain_id'] ?? 0));
+$wantId = (int)($_GET['domain'] ?? ($_GET['id'] ?? ($_POST['domain_id'] ?? 0)));
 if ($wantId > 0) {
     foreach ($eligible as $candidate) {
         if ((int)$candidate['id'] === $wantId) {

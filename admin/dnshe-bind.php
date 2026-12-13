@@ -114,7 +114,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && (string)($_POST['action'
 $rows    = [];
 $listing = '';
 if ($zone !== '') {
-    $answer = dnshe_request('subdomains', 'list', ['domain' => $zone, 'per_page' => 200], 'GET', $zone);
+    $answer = dnshe_request('subdomains', 'list', ['rootdomain' => $zone, 'per_page' => 500], 'GET', $zone);
     if (!$answer['ok']) {
         $listing = (string)$answer['error'];
     } else {
@@ -144,6 +144,22 @@ foreach ($rows as $r) {
     if (!$r['bound']) {
         $unbound++;
     }
+}
+
+/* free-text filter: fqdn, label, DNSHE id, owner, state. Local because the API is already paged. */
+$q = trim((string)($_GET['q'] ?? $_POST['q'] ?? ''));
+$matched = $total;
+if ($q !== '') {
+    $ql = mb_strtolower($q);
+    $rows = array_values(array_filter($rows, static function (array $r) use ($ql): bool {
+        $state = $r['bound'] ? 'bound 已绑定 ' . $r['status'] : 'unbound 未绑定';
+        $hay = mb_strtolower(implode(' ', [
+            (string)$r['fqdn'], (string)$r['label'], (string)$r['ref'],
+            (string)$r['owner'], $state,
+        ]));
+        return str_contains($hay, $ql);
+    }));
+    $matched = count($rows);
 }
 
 page_header($zh ? 'DNSHE 域名绑定' : 'DNSHE name binding');
@@ -176,13 +192,23 @@ page_header($zh ? 'DNSHE 域名绑定' : 'DNSHE name binding');
         <option value="<?= h($z) ?>"<?= $z === $zone ? ' selected' : '' ?>><?= h($z) ?></option>
       <?php endforeach; ?>
     </select>
-    <input type="submit" value="<?= h($zh ? '刷新' : 'Refresh') ?>">
+    <label for="q"><?= h($zh ? '搜索' : 'Search') ?></label>
+    <input type="search" id="q" name="q" value="<?= h($q) ?>" maxlength="100"
+           placeholder="<?= h($zh ? '域名 / DNSHE id / 账号邮箱 / 状态' : 'name / DNSHE id / owner e-mail / state') ?>">
+    <input type="submit" value="<?= h($zh ? '搜索' : 'Search') ?>">
+    <input type="submit" value="<?= h($zh ? '刷新列表' : 'Refresh') ?>">
+    <?php if ($q !== ''): ?>
+      <a href="<?= h(url('admin/dnshe-bind.php?zone=' . urlencode($zone))) ?>"><?= h($zh ? '清除搜索' : 'Clear search') ?></a>
+    <?php endif; ?>
   </p>
 </form>
 
 <p class="small">
   <?= h($zh ? '共 ' : 'Total: ') ?><strong><?= $total ?></strong>
   <?= h($zh ? ' 个，其中未绑定 ' : ' names, unbound: ') ?><strong><?= $unbound ?></strong>
+  <?php if ($q !== ''): ?>
+    &middot; <?= h($zh ? '搜索匹配 ' : 'matches: ') ?><strong><?= $matched ?></strong>
+  <?php endif; ?>
 </p>
 
 <table>
@@ -219,6 +245,7 @@ page_header($zh ? 'DNSHE 域名绑定' : 'DNSHE name binding');
         <input type="hidden" name="zone" value="<?= h($zone) ?>">
         <input type="hidden" name="label" value="<?= h($r['label']) ?>">
         <input type="hidden" name="ref" value="<?= (int)$r['ref'] ?>">
+        <input type="hidden" name="q" value="<?= h($q) ?>">
         <input type="text" name="email" size="24" placeholder="<?= h($zh ? '账号邮箱' : 'account e-mail') ?>" required>
         <input type="submit" value="<?= h($zh ? '绑定' : 'Adopt') ?>">
       </form>
@@ -227,7 +254,9 @@ page_header($zh ? 'DNSHE 域名绑定' : 'DNSHE name binding');
 </tr>
 <?php endforeach; ?>
 <?php if ($rows === []): ?>
-<tr><td colspan="5"><?= h($zh ? '这个后缀在 DNSHE 上没有任何子域名。' : 'DNSHE holds no subdomain for this suffix.') ?></td></tr>
+<tr><td colspan="5"><?= h($q !== ''
+    ? ($zh ? '没有匹配“' . $q . '”的域名。' : 'No names match "' . $q . '".')
+    : ($zh ? '这个后缀在 DNSHE 上没有任何子域名。' : 'DNSHE holds no subdomain for this suffix.')) ?></td></tr>
 <?php endif; ?>
 </tbody>
 </table>

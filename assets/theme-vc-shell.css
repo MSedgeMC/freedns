@@ -1,0 +1,461 @@
+/* ==========================================================================
+   freedns.my - the vc skin's own chrome: header bar, hero, stats, footer.
+   Added on top of assets/theme-vc.css for the vc skin only.
+   ========================================================================== */
+
+body.theme-vc { padding: 0; }
+
+body.theme-vc .container {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 0 20px;
+}
+
+/* --------------------------------------------------------------- header */
+body.theme-vc .site-header {
+    background: #fff;
+    border-bottom: 1px solid var(--line);
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    backdrop-filter: saturate(1.1) blur(6px);
+}
+
+body.theme-vc .vc-bar {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    min-height: 60px;
+}
+
+body.theme-vc .logo {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    color: var(--ink);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+body.theme-vc .site-nav {
+    display: flex;
+    gap: 2px;
+    margin-left: 8px;
+    flex: 1;
+    flex-wrap: wrap;
+}
+
+body.theme-vc .site-nav a {
+    padding: 6px 10px;
+    border-radius: var(--r-sm);
+    color: var(--slate-600);
+    font-size: 13.5px;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+body.theme-vc .site-nav a:hover { background: var(--blue-50); color: var(--blue-700); text-decoration: none; }
+
+body.theme-vc .site-actions { display: flex; gap: 8px; align-items: center; }
+body.theme-vc .btn-sm { padding: 6px 12px; font-size: 13px; }
+body.theme-vc .btn-outline { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+
+/* --------------------------------------------------------------- hero */
+body.theme-vc .hero {
+    background: linear-gradient(180deg, #ffffff 0%, var(--bg) 100%);
+    border-bottom: 1px solid var(--line);
+    padding: 56px 0 40px;
+}
+
+body.theme-vc .hero h1 {
+    font-size: 40px;
+    line-height: 1.15;
+    font-weight: 700;
+    letter-spacing: -.02em;
+    margin: 0 0 14px;
+    max-width: 18ch;
+}
+
+body.theme-vc .hero-lead {
+    font-size: 16px;
+    color: var(--slate-600);
+    max-width: 62ch;
+    margin: 0 0 22px;
+}
+
+body.theme-vc .hero-cta { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 34px; }
+body.theme-vc .hero-cta .btn { padding: 11px 20px; font-size: 14.5px; border-radius: var(--r-md); }
+
+body.theme-vc .stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+
+body.theme-vc .stat-item {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    padding: 14px 16px;
+    box-shadow: var(--shadow-xs);
+}
+
+body.theme-vc .stat-item strong {
+    display: block;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -.02em;
+    color: var(--ink);
+}
+
+body.theme-vc .stat-item span { font-size: 12.5px; color: var(--slate-500); }
+
+/* --------------------------------------------------------------- content area */
+body.theme-vc .wrap {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 28px 20px 56px;
+}
+
+/* --------------------------------------------------------------- footer */
+body.theme-vc .site-footer {
+    border-top: 1px solid var(--line);
+    background: #fff;
+    padding: 22px 0;
+    margin-top: 20px;
+}
+
+body.theme-vc .site-footer .container {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+    color: var(--slate-500);
+}
+
+body.theme-vc .site-footer a { color: var(--slate-600); }
+
+/* the long "switch skin" strips do not belong in this skin */
+body.theme-vc > .wrap > .nav:last-child { display: none; }
+
+@media (max-width: 760px) {
+    body.theme-vc .hero { padding: 36px 0 28px; }
+    body.theme-vc .hero h1 { font-size: 30px; }
+    body.theme-vc .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    body.theme-vc .site-nav { display: none; }
+    body.theme-vc .vc-bar { justify-content: space-between; }
+}
+
+/* --------------------------------------------------------------- suffix directory */
+body.theme-vc .vc-directory {
+    background: #fff;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    padding: 40px 0 48px;
+    margin: 0;
+}
+
+body.theme-vc .vc-dir-head-row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 18px;
+    margin: 0 0 20px;
+    flex-wrap: wrap;
+}
+
+body.theme-vc .vc-dir-head-row h2 { margin: 0 0 4px; font-size: 22px; }
+body.theme-vc .vc-dir-head-row .sub { margin: 0; }
+
+body.theme-vc .vc-dir-search {
+    width: 260px;
+    max-width: 100%;
+    background: #fff;
+    border: 1px solid var(--slate-300);
+    border-radius: var(--r-md);
+    padding: 8px 12px;
+    font: inherit;
+    font-size: 13.5px;
+    box-shadow: var(--shadow-xs);
+}
+
+body.theme-vc .vc-dir-search:focus {
+    outline: none;
+    border-color: var(--blue-500);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, .15);
+}
+
+body.theme-vc .vc-dir-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(232px, 1fr));
+    gap: 14px;
+}
+
+body.theme-vc .vc-dir-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    padding: 16px 16px 14px;
+    box-shadow: var(--shadow-xs);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    transition: border-color .12s, box-shadow .12s, transform .12s;
+}
+
+body.theme-vc .vc-dir-card:hover {
+    border-color: var(--blue-100);
+    box-shadow: var(--shadow-md);
+    transform: translateY(-1px);
+}
+
+body.theme-vc .vc-dir-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+body.theme-vc .vc-dir-head strong { font-size: 15.5px; letter-spacing: -.01em; }
+body.theme-vc .vc-dir-desc { margin: 0; color: var(--slate-500); font-size: 12.5px; }
+body.theme-vc .vc-dir-meta { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--slate-400); }
+
+body.theme-vc .vc-dir-link {
+    margin-top: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--blue-600);
+}
+
+body.theme-vc .vc-dir-link.is-off { color: var(--slate-400); font-weight: 500; }
+body.theme-vc .vc-dir-empty { color: var(--slate-500); font-size: 13.5px; margin: 16px 0 0; }
+
+/* the "you can change NS here" marker on a suffix card */
+body.theme-vc .vc-pill-ns {
+    background: var(--blue-50);
+    color: var(--blue-700);
+    border-color: var(--blue-100);
+    font-weight: 600;
+}
+
+/* --------------------------------------------------------------- partner directory (partners.php) */
+.vc-partners-tools {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin: 18px 0 16px;
+}
+
+.vc-pd-filter {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    color: var(--slate-600, #475569);
+    margin: 0 !important;
+}
+
+.vc-partners-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+}
+
+.vc-partner-card {
+    background: #fff;
+    border: 1px solid var(--line, #e2e8f0);
+    border-radius: 10px;
+    padding: 15px 16px 13px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.vc-partner-card:hover {
+    border-color: #dbeafe;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, .08);
+}
+
+.vc-partner-card .vc-dir-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.vc-partner-card .vc-dir-head strong { font-size: 14.5px; }
+.vc-partner-card .vc-dir-desc { margin: 0; font-size: 12.5px; color: #64748b; word-break: break-all; }
+.vc-partner-card .vc-dir-meta { font-size: 12px; color: #94a3b8; }
+.vc-partner-card .vc-dir-link { font-size: 13px; font-weight: 600; color: #2563eb; margin-top: 4px; }
+.vc-pd-repo { font-size: 11.5px; color: #94a3b8; word-break: break-all; }
+.vc-dir-empty { margin: 16px 0 0; color: #64748b; font-size: 13.5px; }
+
+/* --------------------------------------------------------------- partner filters + copy button */
+.vc-pd-filters { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.vc-pd-filter-btn {
+    background: #fff;
+    border: 1px solid var(--line, #e2e8f0);
+    border-radius: 999px;
+    padding: 6px 13px;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+    transition: background .12s, border-color .12s, color .12s;
+}
+
+.vc-pd-filter-btn:hover { border-color: #cbd5e1; color: #0b1220; }
+
+.vc-pd-filter-btn.is-active {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #fff;
+}
+
+.vc-pd-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 4px;
+}
+
+.vc-pd-copy {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 3px 9px;
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+}
+
+.vc-pd-copy:hover { background: #eff6ff; border-color: #dbeafe; color: #1d4ed8; }
+.vc-pd-copy.is-done { background: #ecfdf3; border-color: #bbf7d0; color: #15803d; }
+
+.vc-partner-card.is-ours {
+    border-color: #bfdbfe;
+    background: linear-gradient(180deg, #f8fbff 0%, #ffffff 60%);
+    box-shadow: 0 2px 10px rgba(37, 99, 235, .08);
+}
+
+.vc-pd-you {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    background: #2563eb;
+    color: #fff;
+    border-radius: 4px;
+    padding: 1px 5px;
+    margin-left: 4px;
+    vertical-align: 1px;
+}
+
+/* --------------------------------------------------------------- home: two columns of chrome */
+body.theme-vc .vc-home-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    gap: 14px;
+    margin: 22px 0 6px;
+}
+
+body.theme-vc .vc-home-col {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    padding: 14px 16px 12px;
+    box-shadow: var(--shadow-xs);
+    min-width: 0;
+}
+
+body.theme-vc .vc-home-col-title {
+    font-size: 11px;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+    color: var(--slate-400);
+    font-weight: 700;
+    margin: 0 0 8px;
+}
+
+body.theme-vc .vc-home-col .nav {
+    background: none;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+    margin: 0;
+}
+
+body.theme-vc .vc-home-col .nav a { padding: 3px 8px 3px 0; }
+body.theme-vc .vc-home-col .small { font-size: 12.5px; }
+
+@media (max-width: 860px) {
+    body.theme-vc .vc-home-cols { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* the "back to the old interface" buttons */
+body.theme-vc .vc-back { margin-right: 6px; }
+
+body.theme-vc .vc-topbar-back {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 3px 9px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--slate-600) !important;
+    background: #fff;
+}
+
+body.theme-vc .vc-topbar-back:hover {
+    background: #f8fafc;
+    border-color: var(--slate-300);
+    color: var(--ink) !important;
+    text-decoration: none;
+}
+
+
+/* --------------------------------------------------------------- vc home: one thin control line */
+body.theme-vc .vc-home-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    align-items: center;
+    justify-content: flex-end;
+    font-size: 12.5px;
+    color: var(--slate-400);
+    margin: 6px 0 0;
+    padding: 0 2px;
+}
+
+body.theme-vc .vc-home-controls > span { display: inline-flex; align-items: center; gap: 6px; }
+body.theme-vc .vc-home-controls a { color: var(--slate-500); }
+body.theme-vc .vc-home-controls a:hover { color: var(--blue-700); }
+
+
+/* the one-line way back, above everything in UI2-old */
+body.theme-modern2 .ui2-backbar,
+.ui2-backbar {
+    background: #0f172a;
+    text-align: center;
+    padding: 7px 12px;
+    font-size: 13px;
+}
+
+.ui2-backbar a {
+    color: #e2e8f0 !important;
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.ui2-backbar a:hover { color: #ffffff !important; text-decoration: underline; }

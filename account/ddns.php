@@ -35,27 +35,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ddns_columns_ready()) {
     }
 }
 
-$id      = (int)($_GET['id'] ?? 0);
-$current = null;
+$id = (int)($_GET['id'] ?? 0);
+
+$names = [];
+$unsupported = 0;
 foreach (user_domains($user) as $candidate) {
-    if ($id === 0 || (int)$candidate['id'] === $id) {
-        $current = $candidate;
-        if ($id !== 0) {
-            break;
-        }
+    if ((string)$candidate['status'] !== 'active') {
+        continue;
+    }
+    if (ddns_zone_allowed((string)$candidate['zone'])) {
+        $names[] = $candidate;
+    } else {
+        $unsupported++;
     }
 }
 
-$names = [];
-foreach (user_domains($user) as $candidate) {
-    if ((string)$candidate['status'] === 'active') {
-        $names[] = $candidate;
+$ddnsZh = function_exists('lang') && is_zh();
+$current = null;
+if ($id > 0) {
+    foreach ($names as $candidate) {
+        if ((int)$candidate['id'] === $id) {
+            $current = $candidate;
+            break;
+        }
     }
+} elseif ($names !== []) {
+    $current = $names[0];
 }
 
 page_header(t('ddns.heading'));
 ?>
 <p><?= h(t('ddns.intro')) ?></p>
+<p class="hint"><?= h($ddnsZh
+    ? '动态解析目前只支持 ddns.ge 后缀（DNSHE）。'
+    : 'Dynamic updates are currently available for ddns.ge names only (DNSHE).') ?></p>
+<?php if ($unsupported > 0): ?>
+<div class="msg info"><?= h($ddnsZh
+    ? '你的账号还有 ' . $unsupported . ' 个其它后缀的域名；DDNS 暂不支持它们。'
+    : $unsupported . ' of your names use another suffix; DDNS is not available for them.') ?></div>
+<?php endif; ?>
 <?= error_list($errors) ?>
 
 <?php if (!ddns_columns_ready()): ?>

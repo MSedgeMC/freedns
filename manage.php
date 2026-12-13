@@ -87,6 +87,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $liveRecords   = domain_records((int)$domain['id']);
             $pendingChange = pending_change_for_domain((int)$domain['id']);
 
+if ($action === 'undelegate') {
+    /* Switch this name back to the registry's own DNS. The records the third party held are not copied;
+     * the holder fills them in again, which is exactly what the notice on the page says. */
+    if ($domain !== null) {
+        $clear = ns_clear($domain);
+        if (empty($clear['ok'])) {
+            $errors[] = (string)($clear['error'] ?? 'could not switch');
+        } else {
+            flash(t('ns.switched_back'), 'ok');
+            redirect(url('account/manage.php?id=' . (int)$domain['id']));
+        }
+    }
+}
+
             if ($action === 'withdraw') {
                 if ($pendingChange === null) {
                     $errors[] = t('change.nothing_pending');
@@ -180,7 +194,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 (string)$domain['name'] . ': applicant updated the records of a pending '
                                     . 'request from ' . client_ip()
                             );
-                            flash(t('change.updated_pending'), 'ok');
+                            flash(t('change.updated_live'), 'ok');
                         } catch (Throwable $e) {
                             if ($pdo->inTransaction()) {
                                 $pdo->rollBack();
@@ -285,6 +299,24 @@ page_header(t('manage.heading'));
 <p><?= h(t('manage.intro')) ?></p>
 
 <?= error_list($errors) ?>
+
+<?php /* Delegation notice: a delegated name is answered elsewhere, so its records are read-only here. */ ?>
+<?php $fdDelegatedNow = ($domain !== null && function_exists('ns_domain_delegated') && ns_domain_delegated((int)$domain['id'])); ?>
+<?php if ($fdDelegatedNow): ?>
+<?php $fdNsList = function_exists('ns_of_domain') ? ns_of_domain($domain) : []; ?>
+<div class="msg error">
+  <p><strong><?= h(t('ns.not_ours_title')) ?></strong></p>
+  <p><?= h(t('ns.not_ours_body', $fdNsList === [] ? '—' : implode(', ', $fdNsList))) ?></p>
+  <p class="small"><?= h(t('ns.not_ours_where')) ?></p>
+  <form method="post" action="<?= h(url('account/manage.php?id=' . (int)$domain['id'])) ?>">
+    <?= csrf_field() ?>
+    <input type="hidden" name="id" value="<?= (int)$domain['id'] ?>">
+    <input type="hidden" name="action" value="undelegate">
+    <p class="small"><?= h(t('ns.switch_warning')) ?></p>
+    <p><input type="submit" value="<?= h(t('ns.switch_to_ours')) ?>"></p>
+  </form>
+</div>
+<?php endif; ?>
 
 <?php if ($mode === 'submitted' && $domain !== null && $pendingChange !== null): ?>
 <div class="msg ok"><strong><?= h(t('manage.submitted_title')) ?></strong></div>

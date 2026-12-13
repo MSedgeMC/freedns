@@ -80,9 +80,9 @@ page_header(t('list.heading'));
 
 <?php /* Sub-pages of the Domains entry: the five-item menu keeps them one level down. */ ?>
 <p class="small">
-  <a href="<?= h(url('request.php')) ?>"><?= h(function_exists('lang') && is_zh() ? '申请域名' : 'Request a name') ?></a>
+  <a href="<?= h(url('names.php')) ?>"><?= h(function_exists('lang') && is_zh() ? '提交域名（列表）' : 'Submit names') ?></a>
   &middot; <strong><?= h(function_exists('lang') && is_zh() ? '生效中的域名' : 'Active names') ?></strong>
-  &middot; <a href="<?= h(url('account/index.php')) ?>"><?= h(function_exists('lang') && is_zh() ? '我的域名与审核状态' : 'My names and review status') ?></a>
+  &middot; <a href="<?= h(url('account/index.php')) ?>"><?= h(function_exists('lang') && is_zh() ? '我的域名与状态' : 'My names and their status') ?></a>
   &middot; <a href="<?= h(url('whois.php')) ?>">WHOIS</a>
   &middot; <a href="<?= h(url('abuse.php')) ?>"><?= h(function_exists('lang') && is_zh() ? '举报' : 'Report') ?></a>
 </p>

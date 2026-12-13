@@ -98,3 +98,5 @@ body.theme-modern2 .adnav-grp:last-child .adnav-panel,
 body.theme-modern2 .adnav-grp:nth-last-child(2) .adnav-panel {
     right: 0;
 }
+/* the registry mark: a little smaller, with a white rim of its own */
+body.theme-modern2 .ui2-logo{width:30px;height:30px;background:transparent;border:0;border-radius:0}

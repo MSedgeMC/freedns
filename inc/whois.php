@@ -438,3 +438,148 @@ function whois_query_record(string $ip, string $domain): void
         db_query('DELETE FROM whois_queries WHERE created_at < ?', [date('Y-m-d H:i:s', time() - 7 * 86400)]);
     }
 }
+
+/* ------------------------------------------------------------------ *
+ * DNSHE WHOIS                                                         *
+ *                                                                     *
+ * FreeDns and DNSHE are queried independently. A name can be active  *
+ * in FreeDns and/or registered on DNSHE; the page shows both answers  *
+ * when both exist. DNSHE also knows names that were never registered  *
+ * here, which is the reason for the second lookup.                     *
+ * ------------------------------------------------------------------ */
+
+/** Calls the DNSHE Free Domain WHOIS endpoint. */
+function whois_dnshe_lookup(string $domain): array
+{
+    $result = ['ok' => false, 'registered' => false, 'data' => [], 'error' => ''];
+    if (!defined('DNSHE_API') || !function_exists('dnshe_zone_key')) {
+        $result['error'] = 'DNSHE WHOIS is not configured.';
+        return $result;
+    }
+    $zone = whois_own_zone($domain);
+    $key  = dnshe_zone_key($zone);
+    $secret = dnshe_zone_secret($zone);
+    if ($key === '' || $secret === '') {
+        $result['error'] = 'No DNSHE API key and secret are configured.';
+        return $result;
+    }
+
+    $url = DNSHE_API . '&endpoint=whois&domain=' . rawurlencode($domain);
+    $raw = false;
+    $status = 0;
+    for ($attempt = 0; $attempt < 2; $attempt++) {
+        if (!function_exists('curl_init')) {
+            $result['error'] = 'The server cannot make HTTPS requests (cURL missing).';
+            return $result;
+        }
+        $handle = curl_init($url);
+        curl_setopt_array($handle, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT        => 20,
+            CURLOPT_HTTPHEADER     => [
+                'X-API-Key: ' . $key,
+                'X-API-Secret: ' . $secret,
+                'Accept: application/json',
+                'User-Agent: freedns.my-registry/1.0 (+https://freedns.my)',
+                'Origin: https://my.dnshe.com',
+                'Referer: https://my.dnshe.com/',
+                'X-Requested-With: XMLHttpRequest',
+            ],
+            CURLOPT_IPRESOLVE      => CURL_IPRESOLVE_V4,
+        ]);
+        $raw = curl_exec($handle);
+        $status = (int)curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+        $err = $raw === false ? (string)curl_error($handle) : '';
+        curl_close($handle);
+        if ($raw !== false && $status === 200) {
+            break;
+        }
+        if ($attempt === 0) {
+            usleep(400000);
+        }
+        if ($raw === false) {
+            $result['error'] = 'DNSHE WHOIS: ' . $err;
+        }
+    }
+    if ($raw === false) {
+        if ($result['error'] === '') {
+            $result['error'] = 'Could not reach the DNSHE WHOIS service.';
+        }
+        return $result;
+    }
+    $data = json_decode((string)$raw, true);
+    if (!is_array($data)) {
+        $result['error'] = 'DNSHE returned an answer that is not JSON (HTTP ' . $status . ').';
+        return $result;
+    }
+    if (empty($data['success'])) {
+        $result['error'] = (string)($data['message'] ?? ('DNSHE WHOIS HTTP ' . $status));
+        return $result;
+    }
+    $result['ok'] = true;
+    $result['registered'] = !empty($data['registered']);
+    $result['data'] = $data;
+
+    return $result;
+}
+
+/** Formats one DNSHE WHOIS answer in the same plain-text style as the FreeDns answer. */
+function whois_dnshe_text(array $data, string $domain, bool $zh = false): string
+{
+    $field = static function (string $key) use ($data): string {
+        $value = $data[$key] ?? '';
+        if (is_array($value)) {
+            return implode(', ', array_map('strval', $value));
+        }
+        return trim((string)$value);
+    };
+    $registered = !empty($data['registered']);
+    $nameservers = $data['nameservers'] ?? $data['name_servers'] ?? [];
+    if (!is_array($nameservers)) {
+        $nameservers = [];
+    }
+    $nameservers = array_values(array_filter(array_map('strval', $nameservers)));
+
+    $lines = $zh
+        ? ['% WHOIS 查询数据来自 DNSHE（whois.dnshe.com）', 'Domain Name: ' . strtoupper($domain), 'Registry: DNSHE (dnshe.com)']
+        : ['% WHOIS data from DNSHE (whois.dnshe.com)', 'Domain Name: ' . strtoupper($domain), 'Registry: DNSHE (dnshe.com)'];
+    $lines[] = ($zh ? 'Status: ' : 'Status: ') . ($field('status') !== '' ? $field('status') : ($registered ? 'active' : 'not registered'));
+    $registeredAt = $field('registered_at') !== '' ? $field('registered_at') : $field('created_at');
+    if ($registeredAt !== '') {
+        $lines[] = ($zh ? 'Registration Date: ' : 'Registration Date: ') . $registeredAt;
+    }
+    if ($field('expires_at') !== '') {
+        $lines[] = ($zh ? 'Registry Expiry Date: ' : 'Registry Expiry Date: ') . $field('expires_at');
+    }
+    if ($field('registrar') !== '') {
+        $lines[] = 'Registrar: ' . $field('registrar');
+    }
+    if ($field('registrar_url') !== '') {
+        $lines[] = 'Registrar URL: ' . $field('registrar_url');
+    }
+    $registrant = $field('registrant_name');
+    $email = $field('registrant_email');
+    if ($registrant !== '') {
+        $lines[] = ($zh ? 'Registrant: ' : 'Registrant: ') . $registrant;
+    }
+    if ($email !== '') {
+        $lines[] = ($zh ? 'Registrant Email: ' : 'Registrant Email: ') . $email;
+    }
+    if ($field('privacy_notice') !== '') {
+        $lines[] = ($zh ? 'Privacy: ' : 'Privacy: ') . $field('privacy_notice');
+    }
+    if ($nameservers !== []) {
+        foreach ($nameservers as $ns) {
+            $lines[] = 'Name Server: ' . $ns;
+        }
+    }
+    if ($field('dnssec') !== '') {
+        $lines[] = 'DNSSEC: ' . $field('dnssec');
+    }
+    $lines[] = '';
+    $lines[] = '>>> Last update of DNSHE WHOIS data: ' . date('Y-m-d H:i:s') . ' (' . date_default_timezone_get() . ')';
+
+    return implode("\n", $lines);
+}

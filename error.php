@@ -165,7 +165,7 @@ try {
     <h2><?= $h($L['links']) ?></h2>
     <ul>
       <li><a href="<?= $h(url('index.php')) ?>"><?= $h(t('nav.home')) ?></a></li>
-      <li><a href="<?= $h(url('request.php')) ?>"><?= $h(t('nav.request')) ?></a></li>
+      <li><a href="<?= $h(url('account/new-domain.php')) ?>"><?= $h(t('nav.request')) ?></a></li>
       <li><a href="<?= $h(url('status.php')) ?>"><?= $h(t('nav.status')) ?></a></li>
       <li><a href="<?= $h(url('doc.php')) ?>"><?= $h(t('nav.doc')) ?></a></li>
       <li><a href="<?= $h(url('whois.php')) ?>"><?= $h(t('nav.whois')) ?></a></li>

@@ -11,7 +11,8 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/inc/bootstrap.php';
 
 // Withdrawn by the operator: business adjustment. The file stays so a bookmark explains itself.
-retired_page('我的奖励');
+/* The star bonus was replaced by the permanent-quota upgrade. */
+redirect(url('account/upgrade.php'));
 
 $user   = require_user();
 $errors = [];

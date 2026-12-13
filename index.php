@@ -10,6 +10,32 @@ declare(strict_types=1);
 
 require __DIR__ . '/inc/bootstrap.php';
 
+/* The plain interface has a home page of its own: the old registry shape, written from scratch. */
+if (function_exists('theme_active') && theme_active() === 'plain' && function_exists('plain_home_page')) {
+    page_header(t('index.heading'));
+    echo plain_home_page();
+    page_footer();
+    exit;
+}
+
+/* The dark interface has a landing page of its own: a full-bleed hero with an availability check. It is
+ * chosen by the interface, so nothing else on the site has to know about it. */
+if (function_exists('theme_active') && theme_active() === 'yunamo') {
+    require __DIR__ . '/landing-yunamo.php';
+    exit;
+}
+
+/* The vc interface has a landing page of its own, too: the full marketing page (hero with the availability
+ * check, features, steps, DNS band, suffix directory, FAQ and the closing call to action). The ordinary home
+ * page below is what classic and UI2 print, and stays untouched. */
+if (function_exists('theme_active') && theme_active() === 'vc' && function_exists('vcs_landing')) {
+    page_header(t('index.heading'));
+    $fdVcTitle = setting_lang('site_title');
+    echo vcs_landing($fdVcTitle === '' ? 'freedns.my' : $fdVcTitle);
+    page_footer();
+    exit;
+}
+
 $zones     = zone_list();
 $openZones = zone_list(true);
 // Optional display override from the back office (admin/home-stats.php): 0 keeps the real count.
@@ -89,6 +115,7 @@ $fdScore  = '';
 <?php endif; ?>
 
 
+<?php if (!(function_exists('theme_active') && theme_active() === 'vc')): ?>
 <h2><?= h(t('index.zones')) ?></h2>
 <?php if ($zones === []): ?>
 <p class="err"><?= t('index.no_zone') ?></p>
@@ -101,6 +128,7 @@ $fdScore  = '';
     <th><?= h(t('index.col_notes')) ?></th>
   </tr>
   <?php foreach ($zones as $zone): ?>
+  <?php if (function_exists('zone_hidden_from_home') && zone_hidden_from_home((string)$zone['name'])) { continue; } ?>
   <tr>
     <td><code><?= h((string)$zone['name']) ?></code></td>
     <td><?= (int)$zone['is_open'] === 1
@@ -111,6 +139,7 @@ $fdScore  = '';
   </tr>
   <?php endforeach; ?>
 </table>
+<?php endif; ?>
 <?php endif; ?>
 
 <h2><?= h(t('index.status_h')) ?></h2>
@@ -125,7 +154,7 @@ $fdScore  = '';
 <h2><?= h(t('index.howto')) ?></h2>
 <ol>
   <li><?= t('index.step1') ?></li>
-  <li><?= t('index.step2', '<a href="' . h(url('request.php')) . '">' . h(t('nav.request')) . '</a>') ?></li>
+  <li><?= t('index.step2', '<a href="' . h(url('account/new-domain.php')) . '">' . h(t('nav.request')) . '</a>') ?></li>
   <li><?= t('index.step3') ?></li>
   <li><?= t('index.step4') ?></li>
   <li><?= t(

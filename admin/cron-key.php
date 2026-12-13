@@ -39,6 +39,7 @@ $tasks = [
     ['DNS reconcile (records are pushed to the providers)', $base . '/admin/dns-cron.php?key=' . $key],
     ['Watchdog (published records + cloud server expiry)', $base . '/alert-cron.php?key=' . $key . '&limit=25'],
     ['Mail pipeline (fetch, archive, check, forward)', $base . '/mail-cron.php?key=' . $key . '&limit=20'],
+    ['Renewal cycle (warnings, suspension, deletion)', $base . '/renewal-cron.php?key=' . $key . '&limit=200'],
 ];
 
 page_header('Cron key');

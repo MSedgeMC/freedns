@@ -24,6 +24,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $description   = trim((string)($_POST['description'] ?? ''));
         $descriptionZh = trim((string)($_POST['description_zh'] ?? ''));
         $cfZoneId      = trim((string)($_POST['cf_zone_id'] ?? ''));
+        $thirdParty    = isset($_POST['third_party']) ? 1 : 0;
+        $dnsFrozen     = isset($_POST['dns_frozen']) ? 1 : 0;
         $maxPerEmail   = (int)($_POST['max_domains_per_email'] ?? 0);
         $sortOrder     = (int)($_POST['sort_order'] ?? 0);
 
@@ -55,6 +57,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $description === '' ? null : $description,
                 $descriptionZh === '' ? null : $descriptionZh,
                 $cfZoneId === '' ? null : $cfZoneId,
+                $thirdParty,
+                $dnsFrozen,
                 isset($_POST['is_open']) ? 1 : 0,
                 isset($_POST['allow_subdomains']) ? 1 : 0,
                 $maxPerEmail,
@@ -86,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($id > 0) {
                         db_query(
                             'UPDATE zones SET name = ?, title = ?, title_zh = ?, description = ?,
-                                description_zh = ?, cf_zone_id = ?, is_open = ?, allow_subdomains = ?,
+                                description_zh = ?, cf_zone_id = ?, third_party = ?, dns_frozen = ?, is_open = ?, allow_subdomains = ?,
                                 max_domains_per_email = ?, sort_order = ?, updated_at = NOW() WHERE id = ?',
                             array_merge($params, [$id])
                         );
@@ -99,9 +103,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
                     } else {
                         db_query(
-                            'INSERT INTO zones (name, title, title_zh, description, description_zh, cf_zone_id,
+                            'INSERT INTO zones (name, title, title_zh, description, description_zh, cf_zone_id, third_party, dns_frozen,
                                 is_open, allow_subdomains, max_domains_per_email, sort_order, created_at, updated_at)
-                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())',
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())',
                             $params
                         );
                     }
@@ -168,6 +172,7 @@ if ($errors !== [] && (string)($_POST['action'] ?? '') === 'save') {
         'description'           => trim((string)($_POST['description'] ?? '')),
         'description_zh'        => trim((string)($_POST['description_zh'] ?? '')),
         'cf_zone_id'            => trim((string)($_POST['cf_zone_id'] ?? '')),
+        'third_party'           => isset($_POST['third_party']) ? 1 : 0,
         'is_open'               => isset($_POST['is_open']) ? 1 : 0,
         'allow_subdomains'      => isset($_POST['allow_subdomains']) ? 1 : 0,
         'max_domains_per_email' => (int)($_POST['max_domains_per_email'] ?? 0),
@@ -209,7 +214,9 @@ delegation can be offered; until then the registry answers for the names itself.
   ?>
   <tr>
     <td><?= (int)$zone['id'] ?></td>
-    <td><code><?= h($zoneName) ?></code><?= trim((string)($zone['title'] ?? '')) !== '' ? '<br><span class="small">' . h((string)$zone['title']) . '</span>' : '' ?></td>
+    <td><code><?= h($zoneName) ?></code><?php if ((int)($zone['third_party'] ?? 0) === 1): ?>
+      <span class="vc-pill vc-pill-warn">DNSHE 第三方</span>
+    <?php endif; ?><?= trim((string)($zone['title'] ?? '')) !== '' ? '<br><span class="small">' . h((string)$zone['title']) . '</span>' : '' ?></td>
     <td><?= (int)$zone['is_open'] === 1 ? '<span class="ok">open</span>' : '<span class="err">closed</span>' ?></td>
     <td><?= (int)$zone['allow_subdomains'] === 1 ? 'yes' : 'no' ?></td>
     <td><?= (int)$zone['max_domains_per_email'] === 0
@@ -266,6 +273,16 @@ delegation can be offered; until then the registry answers for the names itself.
     export.
   </p>
 
+  <p>
+    <input type="checkbox" id="third_party" name="third_party" value="1"
+        <?= !empty($edit['third_party']) ? 'checked' : '' ?>>
+    <label class="inline" for="third_party">DNSHE third-party suffix (hosted on DNSHE only; not owned by DNSHE or FreeDns)</label>
+  </p>
+  <p>
+    <input type="checkbox" id="dns_frozen" name="dns_frozen" value="1"
+        <?= !empty($edit['dns_frozen']) ? 'checked' : '' ?>>
+    <label class="inline" for="dns_frozen">Freeze DNS records for holders (view-only; admins can still edit)</label>
+  </p>
   <p>
     <input type="checkbox" id="is_open" name="is_open" value="1"
         <?= $isNewZone || (int)$edit['is_open'] === 1 ? 'checked' : '' ?>>

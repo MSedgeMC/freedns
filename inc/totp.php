@@ -138,6 +138,9 @@ function totp_user_disable(int $userId): void
     db_query('UPDATE users SET totp_secret = NULL, totp_at = NULL WHERE id = ?', [$userId]);
     log_action('totp_disabled', 'user', $userId, 'Two-factor authentication switched off');
     unset($GLOBALS['FD_CURRENT_USER']);
+    if (function_exists('totp_recovery_clear')) {
+        totp_recovery_clear($userId);
+    }
 }
 
 /* ------------------------------------------------------------------ *

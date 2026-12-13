@@ -496,7 +496,6 @@ return [
     'val.user_invite_code'    => 'Kod jemputan tidak wujud. Biarkan kosong jika tiada.',
     'val.user_closed'         => 'Pendaftaran baharu ditutup buat masa ini.',
     'val.user_limit'          => 'Terlalu banyak pendaftaran dari alamat ini hari ini. Sila cuba esok.',
-    'val.register_daily_full' => 'Kuota akaun baharu hari ini telah habis (%s sehari). Sila cuba lagi esok.',
     'val.user_delete_confirm' => 'Sila tandakan kotak pengesahan dahulu.',
     'val.user_no_table'       => 'Pangkalan data tiada jadual untuk konsol pengguna. Pendaftar perlu menjalankan '
         . 'upgrade-users.sql.',
@@ -754,7 +753,6 @@ return [
     'ns.read_only'       => 'Domain ini menggunakan pelayan nama sendiri, jadi rekod tidak boleh diubah di sini.',
     'val.ns_own'         => 'Domain ini bukan milik akaun anda.',
     'val.ns_zone_off'    => 'Akhiran ini tidak menyokong pelayan nama tersuai.',
-    'val.ns_provider'         => 'Penyedia DNS di sebalik akhiran ini (%s) tidak boleh menerbitkan rekod NS, jadi domain tidak boleh diwakilkan. Sila minta akhiran lain daripada kami, atau terus gunakan DNS kami.',
     'val.ns_not_active'  => 'Hanya domain aktif boleh diwakilkan.',
     'val.ns_publish'     => 'Akhiran ini tidak mempunyai penerbitan automatik, jadi wakilan tidak boleh dihantar ke '
         . 'peringkat atasan. Sila hubungi pendaftar.',
@@ -1331,8 +1329,6 @@ return [
     'val.srv_taken'          => 'Instans ini sudah didaftarkan.',
     'val.srv_need_approval'  => 'Pelayan perlu diluluskan dahulu sebelum didaftarkan. Sila mohon melalui borang di '
         . 'bawah.',
-    'val.srv_need_purpose'    => 'Sila terangkan kegunaan pelayan (sekurang-kurangnya 10 aksara).',
-    'val.srv_pending'         => 'Anda sudah mempunyai permohonan pelayan yang menunggu semakan.',
     'val.srv_key_refused'    => 'RainYun tidak menerima kunci API ini:',
     'val.abuse_domain'       => 'Masukkan domain penuh (contoh: something.us.ci).',
     'val.abuse_short'        => 'Terangkan masalah dalam beberapa ayat (sekurang-kurangnya 20 aksara).',
@@ -1450,6 +1446,31 @@ return [
         . '(boleh dijalankan dari halaman semakan kendiri).',
     'notify.scope'     => 'Tetapan ini hanya terpakai pada alamat e-mel akaun ini. Ia tidak menjejaskan e-mel kepada '
         . '「orang tanpa akaun」 (pemohon, tetamu).',
+    'change.updated_live'   => 'Rekod disimpan dan berkuat kuasa serta-merta.',
+    'manage.submitted_title' => 'Perubahan dihantar dan sedang menunggu semakan.',    'manage.active_notice'  => 'Menghantar akan meletakkan keseluruhan set rekod ke dalam barisan semakan. Tiada '
+        . 'apa-apa diterbitkan sehingga pentadbir meluluskannya, dan rekod yang berkuat kuasa kekal sehingga itu.',
+    'manage.hint_review'    => 'Perubahan pada domain aktif akan diterbitkan selepas semakan manusia.',
+    'manage.note_label'     => 'Nota untuk penyemak (pilihan)',
+    'manage.submit'         => 'Hantar untuk semakan',
+    'manage.can_2'          => 'mengubah rekod domain aktif (masuk ke barisan semakan);',
+    'manage.queued_notice'  => 'Perubahan yang dihantar di %s masih menunggu semakan. Borang di bawah bermula '
+        . 'daripada cadangan itu; menghantar semula akan menggantikannya.',
+    'manage.pending_notice' => 'Permohonan masih menunggu semakan, jadi rekod ini belum diterbitkan. Perubahan di sini '
+        . 'disimpan serta-merta dan akan dinilai semasa semakan. Selepas domain diaktifkan, setiap perubahan masuk ke '
+        . 'barisan semakan.',
+    'status.change_title'   => 'Terdapat perubahan menunggu semakan',
+    'status.change_text'    => 'Anda menghantar perubahan rekod di %s, tetapi ia masih menunggu semakan pentadbir. '
+        . 'Rekod di atas kekal berkuat kuasa sehingga diluluskan.',
+    'val.dup_race'         => 'Domain %s telah diambil orang lain sejurus sebelum permintaan anda. Sila cuba nama lain.',
+    'val.request_failed'   => 'Permintaan tidak dapat disimpan. Sila cuba lagi sebentar.',
+    'val.publish_failed'   => 'Domain %s tidak dapat diterbitkan - penyedia menolaknya, jadi permintaan ini tidak diterima. Sila pilih nama lain atau hubungi kami.',
+    'val.name_forbidden'   => 'Awalan "%s" dikhaskan oleh penyedia domain dan tidak boleh didaftarkan. Sila pilih nama lain.',
+
+    /* ---- kept from freedns-lang: keys no longer in upstream ---- */
+    'val.register_daily_full' => 'Kuota akaun baharu hari ini telah habis (%s sehari). Sila cuba lagi esok.',
+    'val.ns_provider'         => 'Penyedia DNS di sebalik akhiran ini (%s) tidak boleh menerbitkan rekod NS, jadi domain tidak boleh diwakilkan. Sila minta akhiran lain daripada kami, atau terus gunakan DNS kami.',
+    'val.srv_need_purpose'    => 'Sila terangkan kegunaan pelayan (sekurang-kurangnya 10 aksara).',
+    'val.srv_pending'         => 'Anda sudah mempunyai permohonan pelayan yang menunggu semakan.',
     'invite.heading'          => 'Jemputan',
     'invite.code'             => 'Kod jemputan',
     'invite.code_hint'        => 'Pendaftaran hanya melalui jemputan. Mohon kod di penjejak isu GitHub kami dan kami akan e-mel kod sekali guna ke alamat yang anda berikan di sana.',
