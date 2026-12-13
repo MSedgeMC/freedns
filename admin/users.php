@@ -69,35 +69,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($errors === []) {
                 $emailChanged = strcasecmp($email, (string)$user['email']) !== 0;
 
-                db_query(
-                    'UPDATE users SET username = ?, username_lower = ?, email = ?, email_lower = ?,
-                        status = ?, language = ? WHERE id = ?',
-                    [$username, strtolower($username), $email, strtolower($email), $status, $language, $id]
-                );
-
-                $fresh = db_one('SELECT * FROM users WHERE id = ?', [$id]);
-                $note  = '';
-
-                if ($emailChanged && $fresh !== null) {
-                    // The new address has to be confirmed; the account itself keeps working.
-                    user_verify_send($fresh);
-                    $note = ' The new address is not confirmed yet - a confirmation mail was sent to '
-                        . $email . '.';
-                }
-                if ($status === 'active' && $fresh !== null && !$emailChanged) {
-                    // The operator vouches for the address: drop any pending confirmation.
-                    db_query('UPDATE users SET verify_token = NULL, verify_expires = NULL WHERE id = ?', [$id]);
+                if ($emailChanged) {
+                    $changed = user_email_change($id, $email);
+                    if (!$changed['ok']) {
+                        $errors[] = match ($changed['error']) {
+                            'email_taken'   => 'Another account already uses that e-mail address.',
+                            'email_invalid' => 'The e-mail address is not valid.',
+                            default         => 'The e-mail address could not be changed.',
+                        };
+                    }
                 }
 
-                log_action(
-                    'user_updated',
-                    'user',
-                    $id,
-                    (string)$user['username'] . ' -> ' . $username . ' <' . $email . '>, status ' . $status
-                        . ($emailChanged ? ' (e-mail changed)' : '')
-                );
-                flash('The account has been saved.' . $note, 'ok');
-                redirect('users.php?edit=' . $id);
+                if ($errors === []) {
+                    db_query(
+                        'UPDATE users SET username = ?, username_lower = ?, email = ?, email_lower = ?,
+                            status = ?, language = ? WHERE id = ?',
+                        [$username, strtolower($username), $email, strtolower($email), $status, $language, $id]
+                    );
+
+                    $fresh = db_one('SELECT * FROM users WHERE id = ?', [$id]);
+                    $note  = '';
+
+                    if ($emailChanged && $fresh !== null) {
+                        // The new address has to be confirmed; the account itself keeps working.
+                        user_verify_send($fresh);
+                        $note = ' The new address is not confirmed yet - a confirmation mail was sent to '
+                            . $email . '.';
+                    }
+                    if ($status === 'active' && $fresh !== null && !$emailChanged) {
+                        // The operator vouches for the address: drop any pending confirmation.
+                        db_query('UPDATE users SET verify_token = NULL, verify_expires = NULL WHERE id = ?', [$id]);
+                    }
+
+                    log_action(
+                        'user_updated',
+                        'user',
+                        $id,
+                        (string)$user['username'] . ' -> ' . $username . ' <' . $email . '>, status ' . $status
+                            . ($emailChanged ? ' (e-mail changed)' : '')
+                    );
+                    flash('The account has been saved.' . $note, 'ok');
+                    redirect('users.php?edit=' . $id);
+                }
             }
         }
     }

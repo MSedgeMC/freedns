@@ -90,16 +90,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash(t('account.nothing_changed'), 'ok');
                 redirect(url('account/profile.php'));
             } else {
-                db_query('UPDATE users SET email = ?, email_lower = ? WHERE id = ?', [
-                    $new, strtolower($new), (int)$user['id'],
-                ]);
-                $fresh = db_one('SELECT * FROM users WHERE id = ?', [(int)$user['id']]);
-                if ($fresh !== null) {
-                    user_verify_send($fresh);
+                $changed = user_email_change((int)$user['id'], $new);
+                if (!$changed['ok']) {
+                    $errors[] = $changed['error'] === 'email_taken'
+                        ? t('val.user_email_taken')
+                        : ($changed['error'] === 'email_invalid'
+                            ? t('val.email_invalid')
+                            : ((function_exists('is_zh') && is_zh())
+                                ? '邮箱修改失败，请稍后重试。'
+                                : 'The e-mail address could not be changed. Please try again.'));
+                } else {
+                    $fresh = db_one('SELECT * FROM users WHERE id = ?', [(int)$user['id']]);
+                    if ($fresh !== null) {
+                        user_verify_send($fresh);
+                    }
+                    flash(t('account.email_changed', h($new)), 'ok');
+                    redirect(url('account/profile.php'));
                 }
-                log_action('user_email_changed', 'user', (int)$user['id'], (string)$user['email'] . ' -> ' . $new);
-                flash(t('account.email_changed', h($new)), 'ok');
-                redirect(url('account/profile.php'));
             }
         }
     } elseif ($action === 'verify') {

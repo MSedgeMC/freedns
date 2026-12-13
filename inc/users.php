@@ -584,6 +584,94 @@ function user_reset_apply(array $user, string $token, string $password): string
 }
 
 /** The names of one account, with the number of records and queued changes. */
+/**
+ * Change the address of an account and keep every row that uses the address as its owner key.
+ *
+ * Domains, transfer requests, market rows and similar records historically identify the holder by
+ * e-mail, not by users.id.  Updating users.email alone therefore makes the console lose the names:
+ * the rows still carry the old address.  Do both writes in one transaction.
+ *
+ * @return array{ok: bool, error: string, moved: array<string,int>}
+ */
+function user_email_change(int $userId, string $newEmail): array
+{
+    $newEmail = trim($newEmail);
+    $user     = db_one('SELECT * FROM users WHERE id = ?', [$userId]);
+    if ($user === null) {
+        return ['ok' => false, 'error' => 'user_missing', 'moved' => []];
+    }
+    $oldEmail = trim((string)$user['email']);
+    if (!valid_email_addr($newEmail)) {
+        return ['ok' => false, 'error' => 'email_invalid', 'moved' => []];
+    }
+    if (strcasecmp($oldEmail, $newEmail) === 0) {
+        return ['ok' => true, 'error' => '', 'moved' => []];
+    }
+    if (db_one('SELECT id FROM users WHERE email_lower = ? AND id <> ?', [strtolower($newEmail), $userId]) !== null) {
+        return ['ok' => false, 'error' => 'email_taken', 'moved' => []];
+    }
+
+    /* Tables that store an address as the account key.  Columns are checked because older
+       installations may not have every upgrade applied yet. */
+    $targets = [
+        ['domains', 'registrant_email'],
+        ['transfer_requests', 'requester_email'],
+        ['transfer_requests', 'recipient_email'],
+        ['batch_requests', 'email'],
+        ['batch_requests', 'email_lower'],
+        ['market_listings', 'seller_email'],
+        ['market_listings', 'contact_email'],
+        ['market_enquiries', 'buyer_email'],
+        ['market_applications', 'email'],
+        ['mt_applications', 'email'],
+        ['mt_listings', 'from_email'],
+        ['developer_requests', 'email'],
+        ['chat_threads', 'email'],
+        ['shop_promos', 'user_email'],
+        ['oauth_apps', 'contact_email'],
+    ];
+
+    $moved = [];
+    $pdo   = db();
+    try {
+        $pdo->beginTransaction();
+        db_query('UPDATE users SET email = ?, email_lower = ? WHERE id = ?', [$newEmail, strtolower($newEmail), $userId]);
+
+        foreach ($targets as [$table, $column]) {
+            if (db_one('SHOW TABLES LIKE ?', [$table]) === null) {
+                continue;
+            }
+            if (db_one('SHOW COLUMNS FROM `' . $table . '` LIKE ?', [$column]) === null) {
+                continue;
+            }
+            $stmt = db_query(
+                'UPDATE `' . $table . '` SET `' . $column . '` = ? WHERE LOWER(`' . $column . '`) = ?',
+                [$newEmail, strtolower($oldEmail)]
+            );
+            $n = $stmt->rowCount();
+            if ($n > 0) {
+                $moved[$table . '.' . $column] = $n;
+            }
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        return ['ok' => false, 'error' => 'database', 'moved' => []];
+    }
+
+    unset($GLOBALS['FD_CURRENT_USER']);
+    $summary = [];
+    foreach ($moved as $key => $count) {
+        $summary[] = $key . '=' . $count;
+    }
+    log_action('user_email_changed', 'user', $userId,
+        $oldEmail . ' -> ' . $newEmail . ($summary === [] ? '' : ' | moved: ' . implode(', ', $summary)));
+
+    return ['ok' => true, 'error' => '', 'moved' => $moved];
+}
+
 function user_domains(array $user): array
 {
     if (!users_table_ready()) {
