@@ -120,6 +120,11 @@ jobs:
             echo "== after =="
             git rev-parse --short HEAD
 
+            # Files removed from the repository can still be left behind on a server that was
+            # uploaded by SFTP before it became a git checkout. Remove the known stale PHP files
+            # before the syntax sweep, otherwise one obsolete file blocks every deployment.
+            rm -f tg-webhook.php api-debug.php probe.php account/telegram.php inc/telegram.php inc/views-ui2.php data/names.txt
+
             echo "== syntax sweep (nothing may print) =="
             if find . -name '*.php' -exec php -l {} \; 2>&1 | grep -v 'No syntax errors' | head -20 | grep .; then
               echo "SYNTAX ERROR: not reloading. The previous code is still running."
