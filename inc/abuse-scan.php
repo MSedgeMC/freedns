@@ -318,7 +318,7 @@ function abuse_scan_extra_urls(string $base, int $max = 3, string $homeBody = ''
     }
 
     foreach ([$base . 'robots.txt', $base . 'sitemap.xml'] as $probe) {
-        [$ok, , $body] = abuse_scan_fetch($probe, 60000);
+        [$ok, , $body] = abuse_scan_fetch($probe);
         if (!$ok || $body === '') {
             continue;
         }
@@ -330,7 +330,7 @@ function abuse_scan_extra_urls(string $base, int $max = 3, string $homeBody = ''
         } else {
             if (preg_match_all('#^\s*Sitemap:\s*(\S+)#im', $body, $m)) {
                 foreach (array_slice($m[1], 0, 2) as $sm) {
-                    [$sok, , $sbody] = abuse_scan_fetch($sm, 60000);
+                    [$sok, , $sbody] = abuse_scan_fetch($sm);
                     if ($sok && preg_match_all('#<loc>\s*([^<\s]+)\s*</loc>#i', $sbody, $m2)) {
                         $candidates = array_merge($candidates, array_slice($m2[1], 0, 20));
                     }
@@ -376,7 +376,7 @@ function abuse_scan_domain(int $domainId): array
          * parked on a sub page is caught too. One score, evidence from any page. */
         $blob = $body;
         foreach (abuse_scan_extra_urls($url, 3, $body) as $extra) {
-            [$eok, , $ebody] = abuse_scan_fetch($extra, 150000);
+            [$eok, , $ebody] = abuse_scan_fetch($extra);
             if ($eok && $ebody !== '') {
                 $blob .= "\n" . $ebody;
             }
