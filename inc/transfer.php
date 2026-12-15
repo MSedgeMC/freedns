@@ -245,7 +245,6 @@ function transfer_approve(int $id, string $code, string $note, string $staff): a
                 (string)($domain['name'] ?? ''),
                 $code,
                 (string)$until,
-                (string)FD_TRANSFER_HOURS,
                 (string)$request['requester_email']
             ),
             $language
