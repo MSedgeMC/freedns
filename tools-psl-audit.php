@@ -48,7 +48,7 @@ if ($zone !== '') {
     }
 }
 
-function audit_zone(string $zone, int $sample, array &$csvRows): array
+function audit_zone(string $zone, int $sample, array &$csvRows, bool $collectCsv): array
 {
     $registered = (int)db_value(
         "SELECT COUNT(*) FROM domains WHERE zone = ? AND status = 'active'", [$zone], 0
@@ -93,7 +93,7 @@ function audit_zone(string $zone, int $sample, array &$csvRows): array
         if ($ok) {
             $answering++;
         }
-        if ($csv !== '') {
+        if ($collectCsv) {
             $csvRows[] = [$zone, $name, $ok ? 'yes' : 'no'];
         }
         if ($checked % 200 === 0) {
@@ -114,7 +114,7 @@ function audit_zone(string $zone, int $sample, array &$csvRows): array
 $csvRows = [];
 $results = [];
 foreach ($zones as $z) {
-    $results[] = audit_zone((string)$z['name'], $sample, $csvRows);
+    $results[] = audit_zone((string)$z['name'], $sample, $csvRows, $csv !== '');
 }
 
 printf("\n%-10s %12s %14s %10s %10s %10s\n", 'zone', 'registered', 'with_records', 'checked', 'answering', 'accounts');
