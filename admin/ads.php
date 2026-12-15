@@ -62,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'The advertisement below now runs until ' . $newEnd . ':',
                     '  ' . (string)$order['title'] . ' (' . (string)$order['slot'] . ')',
                     '', rtrim(app_base_url(), '/') . '/advertise.php',
-                ]));
+                ]), 'management');
                 lang_switch($previous);
             }
 
@@ -118,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ['', 'Slot: ' . (string)$order['slot'] . ' - ' . (int)$order['months'] . ' month(s)',
                      'Title: ' . (string)$order['title'], '',
                      rtrim(app_base_url(), '/') . '/advertise.php']
-                )));
+                )), 'management');
                 lang_switch($previous);
             }
 

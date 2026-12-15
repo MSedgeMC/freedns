@@ -135,7 +135,8 @@ function market_mail(string $to, string $subjectKey, array $args, array $lines, 
     );
     lang_switch($previous);
 
-    return send_mail($to, $subject, implode("\n", $body));
+    // Marketplace notices are conversations and operator decisions, not automated registry alerts.
+    return send_mail($to, $subject, implode("\n", $body), 'management');
 }
 
 /* ------------------------------------------------------------------ *

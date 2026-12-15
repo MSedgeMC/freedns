@@ -117,7 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && setting_bool('ad_enabled', true)) {
                 '',
                 $message, '',
                 rtrim(app_base_url(), '/') . '/admin/ads.php',
-            ]));
+            ]), 'management');
             lang_switch($previous);
         }
 

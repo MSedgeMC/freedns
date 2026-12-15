@@ -154,7 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     (string)$user['username'] . ' (' . (string)$user['email'] . ') asks for mail forwarding.',
                     'Addresses wanted: ' . $wanted, '', $purpose, '',
                     rtrim(app_base_url(), '/') . '/admin/forward-requests.php',
-                ]));
+                ]), 'management');
                 lang_switch($previous);
             }
             flash($zh ? '申请已提交。' : 'The request was sent.', 'ok');
@@ -208,7 +208,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     '',
                     'If this was not you, change your password at once and tell the registry.',
                     '', rtrim(app_base_url(), '/') . '/account/forward.php',
-                ]));
+                ]), 'management');
                 lang_switch($previous);
             }
             flash($zh ? '已删除，并给你发了一封提醒邮件。' : 'Removed, and a notice was mailed to you.', 'ok');

@@ -70,7 +70,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = $L('Enter a valid recipient.', '请填写有效的收件邮箱。');
         } else {
             $ok  = send_mail($to, '[' . (string)setting('site_title', 'freedns.my') . '] test message',
-                "This is a test from the freedns.my back office.\n\nSlot used: " . mail_settings()['slot'] . "\n");
+                "This is a test from the freedns.my back office.\n\n"
+                . "Stream: management (@freedns.my, support mailbox first)\n", 'management');
             $err = (string)($GLOBALS['FD_MAIL_ERROR'] ?? '');
             $tested = $ok
                 ? $L('Accepted by the mail server. Check the inbox (and spam).', '邮件服务器已接受，去收件箱（含垃圾箱）看看。')

@@ -321,10 +321,10 @@ function mailvault_reset_request(string $scope, int $refId, string $staff): arra
         'As agreed, the reset LINK was NOT sent to this address - it went to ' . mailvault_postmaster() . ' only.',
         'If you did not expect this, check the back office: somebody may be trying something.',
     ];
-    send_mail(mailvault_postmaster(), 'Mail vault: reset link (' . $scope . ')', implode("\n", $toPostmaster));
+    send_mail(mailvault_postmaster(), 'Mail vault: reset link (' . $scope . ')', implode("\n", $toPostmaster), 'management');
     $notify = mailvault_notify_address();
     if ($notify !== '') {
-        send_mail($notify, 'Mail vault: a reset was requested', implode("\n", $toNotify));
+        send_mail($notify, 'Mail vault: a reset was requested', implode("\n", $toNotify), 'management');
     }
     lang_switch($previous);
 

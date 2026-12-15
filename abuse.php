@@ -58,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $tableReady) {
                 t('mail.dear', $admin), '',
                 t('mail.abuse_body', $domain, $kind, $reporter, $message), '',
                 rtrim(app_base_url(), '/') . '/admin/abuse.php',
-            ]));
+            ]), 'management');
             lang_switch($previous);
         }
     }

@@ -157,6 +157,6 @@ if (!valid_email_addr($to)) {
     exit(1);
 }
 
-$ok = send_mail($to, $subject, $body);
+$ok = send_mail($to, $subject, $body, 'management');
 echo $ok ? "digest sent to " . $to . "\n" : "digest FAILED: " . (string)($GLOBALS['FD_MAIL_ERROR'] ?? '') . "\n";
 log_action('daily_digest', 'mail', null, $to . ' ' . ($ok ? 'sent' : 'failed'));

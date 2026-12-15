@@ -94,7 +94,7 @@ foreach ($rows as $u) {
         echo "  would mail " . $u['username'] . " <" . $to . ">\n";
         continue;
     }
-    $ok  = send_mail($to, $subject, $body);
+    $ok  = send_mail($to, $subject, $body, 'management');
     $err = (string)($GLOBALS['FD_MAIL_ERROR'] ?? '');
     $slot = (int)(mail_settings()['slot'] ?? 0) + 1;
     if ($ok) {

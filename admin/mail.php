@@ -19,7 +19,8 @@ $notice  = '';
 $log     = [];
 
 $textKeys = ['smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_timeout',
-    'mail_from', 'notify_admin_email', 'mail_transport'];
+    'mail_from', 'mail_mgmt_from', 'notify_admin_email', 'mail_transport',
+    'mail_tx_host', 'mail_tx_port', 'mail_tx_secure', 'mail_tx_user', 'mail_tx_from', 'mail_tx_name'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
@@ -44,6 +45,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             set_setting('smtp_pass', $password);
             log_action('settings_updated', 'settings', null, 'mail: smtp_pass');
         }
+        $password = (string)($_POST['mail_tx_pass'] ?? '');
+        if ($password !== '') {
+            set_setting('mail_tx_pass', $password);
+            log_action('settings_updated', 'settings', null, 'mail: mail_tx_pass');
+        }
 
         $value = isset($_POST['notify_applicant']) ? '1' : '0';
         if ((string)setting('notify_applicant', '1') !== $value) {
@@ -55,6 +61,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             set_setting('smtp_insecure', $value);
             log_action('settings_updated', 'settings', null, 'mail: smtp_insecure');
         }
+        foreach (['mail_tx_enabled' => '1', 'mail_tx_insecure' => '0'] as $key => $on) {
+            $value = isset($_POST[$key]) ? '1' : '0';
+            if ((string)setting($key, $key === 'mail_tx_enabled' ? '1' : '0') !== $value) {
+                set_setting($key, $value);
+                log_action('settings_updated', 'settings', null, 'mail: ' . $key);
+            }
+        }
 
         flash('Mail settings saved.', 'ok');
         redirect('mail.php');
@@ -62,34 +75,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'test') {
         $recipient = trim((string)($_POST['test_to'] ?? ''));
-        $settings  = mail_settings();
+        $stream    = (string)($_POST['test_stream'] ?? 'transactional') === 'management'
+            ? 'management' : 'transactional';
+        if ($stream === 'transactional') {
+            $settings  = mail_tx_settings();
+            $transport = $settings['transport'] === 'mail' ? 'mail' : 'smtp';
+            $sender    = mail_tx_from_address();
+        } else {
+            $settings  = mail_management_settings();
+            $transport = mail_transport();
+            $sender    = mail_management_from();
+        }
 
         if ($recipient === '') {
             $errors[] = 'Enter the address the test message should go to.';
         } elseif (!valid_email_addr($recipient)) {
             $errors[] = 'That is not a valid e-mail address.';
-        } elseif (mail_transport() === 'smtp' && $settings['host'] === '') {
+        } elseif ($stream === 'transactional' && !mail_tx_ready()) {
+            $errors[] = 'The transactional stream is not fully configured (host, mailbox and password).';
+        } elseif ($transport === 'smtp' && $settings['host'] === '') {
             $errors[] = 'No SMTP host is configured.';
         } else {
             // A test run leaves the saved settings alone but shows the SMTP conversation.
-            $previous = mail_transport();
             $body = "This is a test message from the freedns.my registry.\n\n"
-                . 'Transport : ' . $previous . "\n"
+                . 'Stream    : ' . $stream . "\n"
+                . 'Transport : ' . $transport . "\n"
                 . 'Server    : ' . ($settings['host'] === ''
                     ? 'PHP mail()'
                     : $settings['host'] . ':' . $settings['port'] . ' (' . $settings['secure'] . ')') . "\n"
-                . 'Sender    : ' . mail_from_address() . "\n"
+                . 'Sender    : ' . $sender . "\n"
                 . 'Recipient : ' . $recipient . "\n"
                 . 'Sent at   : ' . date('Y-m-d H:i:s') . ' (' . date_default_timezone_get() . ")\n\n"
                 . "If you can read this, the registry can send mail.\n";
 
-            $sent = send_mail($recipient, '[' . (string)setting('site_title', 'freedns.my') . '] test message', $body);
+            $sent = send_mail($recipient, '[' . (string)setting('site_title', 'freedns.my') . '] test message',
+                $body, $stream);
             $log  = $GLOBALS['FD_SMTP_LOG'] ?? [];
+            $fellBack = !empty($GLOBALS['FD_MAIL_FALLBACK']);
 
             if ($sent) {
                 $notice = 'The test message was accepted by the mail server for ' . $recipient
-                    . '. Check the mailbox (and the spam folder) in a minute.';
-                log_action('mail_test', 'mail', null, 'test message to ' . $recipient . ' via ' . $previous);
+                    . '. Check the mailbox (and the spam folder) in a minute.'
+                    . ($fellBack ? ' The transactional stream is disabled/unset, so the management stream was used.' : '');
+                log_action('mail_test', 'mail', null, 'test message to ' . $recipient . ' via ' . $stream);
             } else {
                 $errors[] = 'The test message failed: ' . (string)($GLOBALS['FD_MAIL_ERROR'] ?? 'unknown error');
             }
@@ -97,16 +125,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$settings = mail_settings();
+$settings  = mail_settings();
 $transport = mail_transport();
+$tx        = mail_tx_settings();
 
 page_header('Mail');
 ?>
 <p>
-The registry mails the applicant when a request is decided and when a record change is reviewed,
-and it can mail you about every new request or change. Sending needs a working transport:
-either <strong>SMTP</strong> (recommended - enter the mailbox your provider gave you) or the
-PHP <code>mail()</code> function, which needs a mail service on the server.
+The registry sends two streams of mail. <strong>Transactional</strong> mail (account verification,
+password resets, domain/record/transfer notices and other automated messages) goes through the local
+BillionMail instance as <code>noreply@nic.freedns.my</code>, so SPF, DKIM and DMARC align on that domain.
+<strong>Management</strong> mail (replies, tickets, conversations, operator notices and campaigns) keeps
+using the existing SMTP account as <code>support@freedns.my</code>. If the transactional stream is off or
+not configured, the registry falls back to the management stream rather than dropping the message.
 </p>
 
 <?php if ($errors !== []): ?>
@@ -121,11 +152,15 @@ PHP <code>mail()</code> function, which needs a mail service on the server.
 <?php endif; ?>
 
 <table>
-  <tr><th>Transport in use</th><td><strong><?= h(strtoupper($transport)) ?></strong>
+  <tr><th>Transactional stream</th><td>
+      <strong><?= $tx['enabled'] ? (mail_tx_ready() ? 'configured' : 'incomplete') : 'disabled' ?></strong>
+      &middot; <?= h(mail_tx_from_address() !== '' ? mail_tx_from_address() : 'noreply@nic.freedns.my') ?>
+      <?= mail_tx_ready() ? ' via ' . h($tx['host'] . ':' . $tx['port']) : '' ?></td></tr>
+  <tr><th>Management stream</th><td><strong><?= h(strtoupper($transport)) ?></strong>
       <?= $transport === 'smtp'
           ? '(SMTP ' . h($settings['host'] . ':' . $settings['port']) . ')'
-          : '(PHP mail(); configure SMTP below if no mail arrives)' ?></td></tr>
-  <tr><th>Sender address</th><td><?= h(mail_from_address()) ?></td></tr>
+          : '(PHP mail(); configure SMTP below if no mail arrives)' ?>
+      &middot; <?= h(mail_management_from()) ?></td></tr>
   <tr><th>Applicant notifications</th><td><?= setting_bool('notify_applicant', true) ? 'on' : 'off' ?></td></tr>
 </table>
 
@@ -133,7 +168,51 @@ PHP <code>mail()</code> function, which needs a mail service on the server.
 <?= csrf_field() ?>
 <input type="hidden" name="action" value="save">
 
-<h2>Transport</h2>
+<h2>Transactional mail - BillionMail (@nic.freedns.my)</h2>
+<p class="hint">
+This is the local BillionMail instance on <code>127.0.0.1</code>. The mailbox must exist in BillionMail
+and the domain must be verified in DNS (SPF, DKIM, DMARC); the registry signs nothing itself.
+</p>
+<p>
+  <input type="checkbox" id="mail_tx_enabled" name="mail_tx_enabled" value="1"<?= $tx['enabled'] ? ' checked' : '' ?>>
+  <label class="inline" for="mail_tx_enabled">Send transactional mail through BillionMail</label>
+</p>
+<label for="mail_tx_host">BillionMail SMTP host</label>
+<input type="text" id="mail_tx_host" name="mail_tx_host" maxlength="190"
+       value="<?= h($tx['host']) ?>" placeholder="127.0.0.1">
+<label for="mail_tx_port">Port</label>
+<input type="text" id="mail_tx_port" name="mail_tx_port" maxlength="5" value="<?= (int)$tx['port'] ?>">
+<label for="mail_tx_secure">Encryption</label>
+<select id="mail_tx_secure" name="mail_tx_secure">
+  <option value="ssl"<?= $tx['secure'] === 'ssl' ? ' selected' : '' ?>>SSL / implicit TLS (usually 465)</option>
+  <option value="tls"<?= $tx['secure'] === 'tls' ? ' selected' : '' ?>>STARTTLS (usually 587)</option>
+  <option value="none"<?= $tx['secure'] === 'none' ? ' selected' : '' ?>>none (port 25, not recommended)</option>
+</select>
+<label for="mail_tx_user">Mailbox (user name)</label>
+<input type="text" id="mail_tx_user" name="mail_tx_user" maxlength="190"
+       value="<?= h($tx['user']) ?>" placeholder="noreply@nic.freedns.my">
+<label for="mail_tx_pass">Mailbox password</label>
+<input type="password" id="mail_tx_pass" name="mail_tx_pass" maxlength="190" value="" autocomplete="new-password">
+<p class="hint">
+<?= $tx['pass'] === ''
+    ? 'No password is stored yet.'
+    : 'A password is stored. Leave this field empty to keep it, or type a new one to replace it.' ?>
+This is the BillionMail mailbox password, not the panel login.
+</p>
+<label for="mail_tx_from">Sender address (From)</label>
+<input type="text" id="mail_tx_from" name="mail_tx_from" maxlength="190"
+       value="<?= h($tx['from']) ?>" placeholder="noreply@nic.freedns.my">
+<label for="mail_tx_name">Sender name</label>
+<input type="text" id="mail_tx_name" name="mail_tx_name" maxlength="190"
+       value="<?= h($tx['name']) ?>" placeholder="freedns.my">
+<p>
+  <input type="checkbox" id="mail_tx_insecure" name="mail_tx_insecure" value="1"<?= $tx['insecure'] ? ' checked' : '' ?>>
+  <label class="inline" for="mail_tx_insecure">Skip TLS certificate verification for BillionMail</label>
+</p>
+<p class="hint">On <code>127.0.0.1</code> the certificate is issued for the public mail host, so this is normally
+kept on for the local connection.</p>
+
+<h2>Management transport</h2>
 <label for="mail_transport">How should mail be sent?</label>
 <select id="mail_transport" name="mail_transport">
   <?php foreach ([
@@ -147,7 +226,9 @@ PHP <code>mail()</code> function, which needs a mail service on the server.
   <?php endforeach; ?>
 </select>
 
-<h2>SMTP server of your mail provider</h2>
+<h2>Management SMTP server (@freedns.my)</h2>
+<p class="hint">The existing Aliyun enterprise mailboxes are used for management mail. The support mailbox is
+tried first; the other configured mailboxes remain as fallbacks.</p>
 <label for="smtp_host">Server (host name)</label>
 <input type="text" id="smtp_host" name="smtp_host" maxlength="190"
        value="<?= h($settings['host']) ?>" placeholder="smtp.exmail.qq.com">
@@ -194,12 +275,12 @@ is correct (an outdated CA bundle on the server), and switch it back off when th
 </p>
 
 <h2>Addresses and notifications</h2>
-<label for="mail_from">Sender address (From)</label>
-<input type="text" id="mail_from" name="mail_from" maxlength="190"
-       value="<?= h((string)setting('mail_from', '')) ?>" placeholder="<?= h(mail_from_address()) ?>">
+<label for="mail_mgmt_from">Management sender address (From)</label>
+<input type="text" id="mail_mgmt_from" name="mail_mgmt_from" maxlength="190"
+       value="<?= h((string)setting('mail_mgmt_from', 'support@freedns.my')) ?>" placeholder="support@freedns.my">
 <p class="hint">
-Leave empty to use the SMTP mailbox, or a <code>no-reply@</code> address of the first zone. Many
-providers only accept a sender of the authenticated mailbox (or an alias of it).
+Must be one of the <code>@freedns.my</code> mailboxes above; the authenticated account is used if the
+support mailbox is not available. Transactional mail does not use this address.
 </p>
 
 <label for="notify_admin_email">Notify this address about new requests and changes</label>
@@ -222,6 +303,11 @@ providers only accept a sender of the authenticated mailbox (or an alias of it).
 <form method="post" action="mail.php">
 <?= csrf_field() ?>
 <input type="hidden" name="action" value="test">
+<label for="test_stream">Stream to test</label>
+<select id="test_stream" name="test_stream">
+  <option value="transactional">Transactional - BillionMail, @nic.freedns.my</option>
+  <option value="management">Management - SMTP, @freedns.my</option>
+</select>
 <label for="test_to">Send the test to</label>
 <input type="text" id="test_to" name="test_to" maxlength="190"
        value="<?= h((string)setting('notify_admin_email', '') !== ''
@@ -244,6 +330,11 @@ providers only accept a sender of the authenticated mailbox (or an alias of it).
 <ul>
   <li>The SMTP password is stored in the <code>settings</code> table of the database, like the other
       registry settings. Keep database backups and the back office protected.</li>
+  <li>Transactional mail defaults to <code>noreply@nic.freedns.my</code> through the local BillionMail;
+      management mail defaults to <code>support@freedns.my</code> through the SMTP account above. The
+      sender address is always the authenticated mailbox, which is what mail providers require.</li>
+  <li>If the transactional stream is disabled or incomplete, mail falls back to the management stream so
+      verification and reset messages are not lost. The audit log records the actual stream.</li>
   <li>Messages are <code>text/plain; charset=UTF-8</code>; Chinese subjects are MIME encoded, so they
       arrive readable in every mail client.</li>
   <li>A rejected message is written to the <a href="logs.php">audit log</a> with the reason from the

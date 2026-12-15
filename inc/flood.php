@@ -280,7 +280,7 @@ function flood_blocked_page(int $remaining): void
                         'It switches itself off again at ' . (string)setting('hold_auto_until', '') . '.',
                         '',
                         rtrim(app_base_url(), '/') . '/admin/holds.php',
-                    ]));
+                    ]), 'management');
                     lang_switch($previous);
                 }
             }

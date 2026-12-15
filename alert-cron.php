@@ -164,8 +164,7 @@ if ($alerts !== []) {
                 $alerts,
                 ['', rtrim(app_base_url(), '/') . '/admin/verify.php', '',
                  t('mail.alert_footer'), '', (string)setting('site_title', 'freedns.my')]
-            ))
-        );
+            )), 'management');
         lang_switch($previous);
     }
     log_action('alert_mail', 'settings', null, $new . ' new publishing problem(s) reported');
@@ -199,7 +198,7 @@ if (setting_bool('hold_mode', false)) {
                 'If it comes back, the addresses are still being limited - look under Holding page.',
                 '',
                 rtrim(app_base_url(), '/') . '/admin/holds.php',
-            ]));
+            ]), 'management');
             lang_switch($previous);
         }
     } elseif ($until !== '') {

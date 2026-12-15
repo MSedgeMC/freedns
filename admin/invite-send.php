@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     . "Use the same address this message was sent to. Keep the code to yourself - a code posted\n"
                     . "publicly is withdrawn.\n\n"
                     . "-- \n" . $title . "\n";
-                $mailed = send_mail($email, 'Your invitation code for ' . $title, $body);
+                $mailed = send_mail($email, 'Your invitation code for ' . $title, $body, 'management');
                 $mailError = (string)($GLOBALS['FD_MAIL_ERROR'] ?? '');
                 log_action('invite_sent_manual', 'mail', null,
                     $email . ' ' . $sentCode . ($mailed ? ' mailed' : ' mail failed: ' . $mailError));

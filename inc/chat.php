@@ -233,7 +233,8 @@ function chat_mail(string $to, string $language, string $subjectKey, string $bod
     $lines    = [t('mail.dear', $to), '', $body, '', url('chat.php'), '', setting('site_title', 'freedns.my')];
     lang_switch($previous);
 
-    return send_mail($to, $subject, implode("\n", $lines));
+    // Chat is always a direct conversation, so it belongs to the management stream.
+    return send_mail($to, $subject, implode("\n", $lines), 'management');
 }
 
 /** Archives the conversations nobody touched for a week. */

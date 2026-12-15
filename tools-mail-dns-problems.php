@@ -102,7 +102,7 @@ foreach ($byEmail as $mail => $items) {
         continue;
     }
 
-    $ok  = send_mail($mail, $subject, $body);
+    $ok  = send_mail($mail, $subject, $body, 'management');
     $err = (string)($GLOBALS['FD_MAIL_ERROR'] ?? '');
     if ($ok) {
         $sent++;

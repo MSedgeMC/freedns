@@ -95,6 +95,121 @@ function mail_from_address(): string
     return 'no-reply@' . preg_replace('/[^a-z0-9.\-]/i', '', $host);
 }
 
+/**
+ * The old settings describe the management stream: the Aliyun SMTP account that writes as
+ * support@freedns.my. Transactional mail has moved to the local BillionMail instance, which signs as
+ * @nic.freedns.my; the settings below are the small, separate set that stream needs.
+ *
+ * @return array<string, mixed>
+ */
+function mail_tx_settings(): array
+{
+    $secure = strtolower(trim((string)setting('mail_tx_secure', 'ssl')));
+    if (!in_array($secure, ['ssl', 'tls', 'none'], true)) {
+        $secure = 'ssl';
+    }
+
+    return [
+        'transport' => strtolower(trim((string)setting('mail_tx_transport', 'smtp'))),
+        'host'      => trim((string)setting('mail_tx_host', '')),
+        'port'      => max(1, min(65535, (int)setting('mail_tx_port', '465'))),
+        'secure'    => $secure,
+        'user'      => trim((string)setting('mail_tx_user', '')),
+        'pass'      => (string)setting('mail_tx_pass', ''),
+        'from'      => trim((string)setting('mail_tx_from', '')),
+        'name'      => trim((string)setting('mail_tx_name', '')),
+        'timeout'   => max(5, min(60, (int)setting('mail_tx_timeout', '15'))),
+        'insecure'  => setting_bool('mail_tx_insecure', false),
+        'enabled'   => setting_bool('mail_tx_enabled', true),
+    ];
+}
+
+/** Is the transactional stream configured and switched on? */
+function mail_tx_ready(): bool
+{
+    $settings = mail_tx_settings();
+
+    return $settings['enabled'] && $settings['host'] !== ''
+        && $settings['user'] !== '' && $settings['pass'] !== '';
+}
+
+/** The envelope/header sender for transactional mail: normalised to noreply@nic.freedns.my. */
+function mail_tx_from_address(): string
+{
+    $settings = mail_tx_settings();
+    if ($settings['from'] !== '' && valid_email_addr($settings['from'])) {
+        return $settings['from'];
+    }
+    if ($settings['user'] !== '' && valid_email_addr($settings['user'])) {
+        return $settings['user'];
+    }
+
+    return '';
+}
+
+/**
+ * Management mail: the Aliyun accounts, with the support@freedns.my mailbox tried first.
+ *
+ * The account list is reordered instead of replaced, so if the support mailbox is throttled the old
+ * rotation still gets the message out through another @freedns.my address. The sender is adjusted to
+ * the account that actually authenticated, which is what Aliyun requires.
+ *
+ * @return array<string, mixed>
+ */
+function mail_management_settings(): array
+{
+    $settings = mail_settings();
+    $wanted   = strtolower(trim((string)setting('mail_mgmt_from', 'support@freedns.my')));
+    if ($wanted === '') {
+        $wanted = strtolower(trim((string)setting('mail_from', '')));
+    }
+
+    $accounts = (array)($settings['accounts'] ?? []);
+    if ($wanted !== '' && $accounts !== []) {
+        $first = null;
+        $rest  = [];
+        foreach ($accounts as $account) {
+            if ($first === null && strcasecmp((string)($account['user'] ?? ''), $wanted) === 0) {
+                $first = $account;
+            } else {
+                $rest[] = $account;
+            }
+        }
+        if ($first !== null) {
+            $settings['accounts'] = array_merge([$first], $rest);
+            $settings['user']     = (string)$first['user'];
+            $settings['pass']     = (string)$first['pass'];
+            $settings['slot']     = 0;
+        }
+    }
+
+    return $settings;
+}
+
+/** The management sender; defaults to the support mailbox, then the legacy mail_from setting. */
+function mail_management_from(): string
+{
+    foreach ([
+        trim((string)setting('mail_mgmt_from', 'support@freedns.my')),
+        trim((string)setting('mail_from', '')),
+    ] as $candidate) {
+        if ($candidate !== '' && valid_email_addr($candidate)) {
+            return $candidate;
+        }
+    }
+
+    $settings = mail_management_settings();
+    $user     = (string)($settings['user'] ?? '');
+    if ($user !== '' && valid_email_addr($user) && mail_transport() === 'smtp') {
+        return $user;
+    }
+
+    $zone = default_zone();
+    $host = $zone === null ? 'localhost' : (string)$zone['name'];
+
+    return 'support@' . preg_replace('/[^a-z0-9.\-]/i', '', $host);
+}
+
 /** Encodes a header value that may contain non-ASCII characters (RFC 2047). */
 function mail_header_text(string $value): string
 {
@@ -113,7 +228,14 @@ function mail_header_text(string $value): string
 function mail_build_message(string $fromAddress, string $fromName, string $to, string $subject, string $body): string
 {
     $host = 'localhost';
-    if (function_exists('gethostname')) {
+    $at   = strrpos($fromAddress, '@');
+    if ($at !== false) {
+        $domain = substr($fromAddress, $at + 1);
+        if ($domain !== '' && preg_match('/^[a-z0-9.-]+$/i', $domain) === 1) {
+            $host = $domain;
+        }
+    }
+    if ($host === 'localhost' && function_exists('gethostname')) {
         $name = gethostname();
         if (is_string($name) && $name !== '') {
             $host = $name;
@@ -295,11 +417,45 @@ function smtp_deliver(array $settings, string $from, string $to, string $message
     return true;
 }
 
+/** Delivers one message through PHP's mail(), used only when a stream is set to the mail transport. */
+function mail_php_deliver(string $fromAddr, string $fromName, string $to, string $subject, string $body): bool
+{
+    $message    = mail_build_message($fromAddr, $fromName, $to, $subject, $body);
+    $nameHeader = mail_header_text($fromName);
+    $headers    = 'From: ' . ($nameHeader === '' ? '' : $nameHeader . ' ') . '<' . $fromAddr . ">\r\n"
+        . "MIME-Version: 1.0\r\n"
+        . "Content-Type: text/plain; charset=UTF-8\r\n"
+        . "Content-Transfer-Encoding: base64\r\n"
+        . "X-Mailer: freedns.my\r\n";
+
+    $parts       = explode("\r\n\r\n", $message, 2);
+    $encodedBody = $parts[1] ?? base64_encode($body);
+
+    $sent = @mail($to, mail_header_text($subject), $encodedBody, $headers);
+    if (!$sent) {
+        $GLOBALS['FD_MAIL_ERROR'] = 'PHP mail() returned false: no working mail service on the server '
+            . '(configure SMTP under Administration -> Mail).';
+        log_action('mail_failed', 'mail', null, 'mail() to ' . $to . ' failed');
+    }
+
+    return (bool)$sent;
+}
+
 /**
  * Sends one message. Returns true when the mail server (or mail()) accepted it.
  * On failure the reason is kept in $GLOBALS['FD_MAIL_ERROR'].
+ *
+ * Two streams:
+ *   transactional (default) - account verification, password resets, domain/record/transfer notices and
+ *                             other automated messages; sent through the local BillionMail as
+ *                             noreply@nic.freedns.my, so DKIM/SPF/DMARC align on that domain;
+ *   management              - replies, tickets, conversations, operator notices and campaigns; sent
+ *                             through the existing Aliyun SMTP as support@freedns.my.
+ *
+ * If the transactional stream is not configured yet, the message falls back to management rather than
+ * being lost; the fallback flag is recorded in $GLOBALS['FD_MAIL_FALLBACK'] for the test page.
  */
-function send_mail(string $to, string $subject, string $body): bool
+function send_mail(string $to, string $subject, string $body, string $stream = 'transactional'): bool
 {
     if (!valid_email_addr($to)) {
         $GLOBALS['FD_MAIL_ERROR'] = 'Not a valid recipient address: ' . $to;
@@ -316,27 +472,67 @@ function send_mail(string $to, string $subject, string $body): bool
         return false;
     }
 
-    $fromName = mail_header_text((string)setting('site_title', 'freedns.my'));
-    $fromAddr = mail_from_address();   // an address is never encoded, only validated
+    $stream = $stream === 'management' ? 'management' : 'transactional';
+    $GLOBALS['FD_MAIL_ERROR']    = '';
+    $GLOBALS['FD_SMTP_LOG']      = [];
+    $GLOBALS['FD_MAIL_FALLBACK'] = false;
+    $siteName = (string)setting('site_title', 'freedns.my');
+
+    if ($stream === 'transactional') {
+        $tx     = mail_tx_settings();
+        $txFrom = mail_tx_from_address();
+        if (mail_tx_ready() && $txFrom !== '') {
+            $GLOBALS['FD_MAIL_STREAM'] = 'transactional';
+            $name = $tx['name'] !== '' ? $tx['name'] : $siteName;
+
+            if ($tx['transport'] === 'mail') {
+                $ok = mail_php_deliver($txFrom, $name, $to, $subject, $body);
+                if (!$ok) {
+                    log_action('mail_failed', 'mail', null, 'transactional mail() to ' . $to . ' failed');
+                }
+
+                return $ok;
+            }
+
+            $message = mail_build_message($txFrom, $name, $to, $subject, $body);
+            $error   = '';
+            $log     = [];
+            $ok      = smtp_deliver($tx, $txFrom, $to, $message, $error, $log);
+            $GLOBALS['FD_SMTP_LOG']   = $log;
+            $GLOBALS['FD_MAIL_ERROR'] = $error;
+
+            if ($ok) {
+                return true;
+            }
+            log_action('mail_failed', 'mail', null,
+                'transactional SMTP to ' . $to . ': ' . shorten($error, 300));
+
+            return false;
+        }
+
+        // Not configured yet: keep mail flowing through the old provider instead of dropping it.
+        $stream = 'management';
+        $GLOBALS['FD_MAIL_FALLBACK'] = true;
+    }
+
+    $GLOBALS['FD_MAIL_STREAM'] = 'management';
+    $fromName = $siteName;
+    $fromAddr = mail_management_from();
     if (!valid_email_addr($fromAddr)) {
         $GLOBALS['FD_MAIL_ERROR'] = 'Not a valid sender address: ' . $fromAddr;
 
         return false;
     }
 
-    $message = mail_build_message($fromAddr, $fromName, $to, $subject, $body);
-    $GLOBALS['FD_MAIL_ERROR'] = '';
-    $GLOBALS['FD_SMTP_LOG']   = [];
-
     if (mail_transport() === 'smtp') {
-        $settings = mail_settings();
+        $settings = mail_management_settings();
         $accounts = (array)($settings['accounts'] ?? []);
         if ($accounts === []) {
             $accounts = [['user' => $settings['user'], 'pass' => $settings['pass']]];
         }
 
-        /* Try the active mailbox first, then the others: a provider that throttled one account still lets
-         * the message out through the next one. The rotation cursor moves on every accepted message. */
+        /* Try the support mailbox first (mail_management_settings() moves it to the front), then the
+         * others: a provider that throttled one account still lets the message out through the next. */
         $count   = count($accounts);
         $start   = (int)($settings['slot'] ?? 0) % max(1, $count);
         $lastErr = '';
@@ -348,8 +544,8 @@ function send_mail(string $to, string $subject, string $body): bool
             $one['user'] = (string)($accounts[$slotNo]['user'] ?? '');
             $one['pass'] = (string)($accounts[$slotNo]['pass'] ?? '');
 
-            $from = mail_from_address();
-            if (!valid_email_addr($from) || $from !== $one['user']) {
+            $from = $fromAddr;
+            if (!valid_email_addr($from) || strcasecmp($from, $one['user']) !== 0) {
                 $from = $one['user'] !== '' && valid_email_addr($one['user']) ? $one['user'] : $fromAddr;
             }
             $message = mail_build_message($from, $fromName, $to, $subject, $body);
@@ -374,26 +570,10 @@ function send_mail(string $to, string $subject, string $body): bool
 
         $GLOBALS['FD_SMTP_LOG']   = $lastLog;
         $GLOBALS['FD_MAIL_ERROR'] = $lastErr;
-        log_action('mail_failed', 'mail', null, 'SMTP to ' . $to . ': ' . shorten($lastErr, 300));
+        log_action('mail_failed', 'mail', null, 'management SMTP to ' . $to . ': ' . shorten($lastErr, 300));
 
         return false;
     }
 
-    $headers = 'From: ' . ($fromName === '' ? '' : $fromName . ' ') . '<' . $fromAddr . ">\r\n"
-        . "MIME-Version: 1.0\r\n"
-        . "Content-Type: text/plain; charset=UTF-8\r\n"
-        . "Content-Transfer-Encoding: base64\r\n"
-        . "X-Mailer: freedns.my\r\n";
-
-    $parts = explode("\r\n\r\n", $message, 2);
-    $encodedBody = $parts[1] ?? base64_encode($body);
-
-    $sent = @mail($to, mail_header_text($subject), $encodedBody, $headers);
-    if (!$sent) {
-        $GLOBALS['FD_MAIL_ERROR'] = 'PHP mail() returned false: no working mail service on the server '
-            . '(configure SMTP under Administration -> Mail).';
-        log_action('mail_failed', 'mail', null, 'mail() to ' . $to . ' failed');
-    }
-
-    return (bool)$sent;
+    return mail_php_deliver($fromAddr, $fromName, $to, $subject, $body);
 }

@@ -393,7 +393,8 @@ function shop_mail(string $to, string $subjectKey, array $args, string $body, st
     );
     lang_switch($previous);
 
-    return send_mail($to, $subject, implode("\n", $lines));
+    // Shop approvals and replies are operator communication with the member.
+    return send_mail($to, $subject, implode("\n", $lines), 'management');
 }
 
 /** A short overview for the console: what this account has earned so far. */

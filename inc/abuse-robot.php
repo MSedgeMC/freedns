@@ -43,7 +43,7 @@ function abuse_robot_admin_email(): string
 function abuse_robot_notify(string $subject, string $body): void
 {
     try {
-        send_mail(abuse_robot_admin_email(), '[freedns.my robot] ' . $subject, $body);
+        send_mail(abuse_robot_admin_email(), '[freedns.my robot] ' . $subject, $body, 'management');
     } catch (Throwable $e) {
         log_action('abuse_robot_mail_failed', 'settings', null, $e->getMessage());
     }

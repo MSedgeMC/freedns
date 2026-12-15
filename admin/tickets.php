@@ -46,8 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'mail.transfer_reply_subject',
                     [(string)($domain['name'] ?? '')],
                     $note,
-                    $language
-                );
+                    $language, 'management');
             }
             log_action('transfer_message', 'domain', $request === null ? null : (int)$request['domain_id'],
                 'Staff replied on ticket ' . $id);

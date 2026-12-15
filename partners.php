@@ -56,7 +56,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 'Contact:  ' . $mail, '',
                 'Nothing is stored in the database: this mail is the only record.', '',
                 rtrim(app_base_url(), '/') . '/admin/partners.php',
-            ]));
+            ]), 'management');
             lang_switch($previous);
         }
         log_action('partner_request', 'settings', null, 'listing request from ' . $mail . ' for ' . $url);

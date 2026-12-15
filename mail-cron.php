@@ -200,7 +200,7 @@ foreach ($poll['messages'] as $message) {
         . str_repeat('-', 60) . "\n\n"
         . $body;
 
-    $sent = send_mail($target, '[fwd] ' . ($subject === '' ? '(no subject)' : $subject), $text);
+    $sent = send_mail($target, '[fwd] ' . ($subject === '' ? '(no subject)' : $subject), $text, 'management');
     if ($sent) {
         $forwarded++;
         db_query('UPDATE mail_archive SET direction = \'out\' WHERE id = ?', [$id]);

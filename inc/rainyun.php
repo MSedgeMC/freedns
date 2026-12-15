@@ -664,7 +664,7 @@ function rainyun_request_submit(array $user, string $remoteId, string $purpose):
             '',
             $purpose, '',
             rtrim(app_base_url(), '/') . '/admin/servers.php',
-        ]));
+        ]), 'management');
         lang_switch($previous);
     }
 
@@ -737,7 +737,7 @@ function rainyun_request_decide(int $requestId, bool $approve, string $reason, s
                     : 'Your request was not approved.'],
                 $approve ? [] : ['', 'Reason: ' . $reason],
                 ['', url('account/servers.php'), '', (string)setting('site_title', 'freedns.my')]
-            )));
+            )), $approve ? 'transactional' : 'management');
         lang_switch($previous);
     }
 

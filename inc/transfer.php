@@ -132,7 +132,7 @@ function transfer_message_add(int $requestId, string $author, string $name, stri
 }
 
 /** Mails one line of the thread. $to is the address that should read it. */
-function transfer_mail(string $to, string $subjectKey, array $args, string $body, string $language): bool
+function transfer_mail(string $to, string $subjectKey, array $args, string $body, string $language, string $stream = 'transactional'): bool
 {
     // The account may have switched transfer notices off (see inc/mailpref.php). Everything about a
     // transfer goes through here, so one check covers the whole feature.
@@ -151,7 +151,7 @@ function transfer_mail(string $to, string $subjectKey, array $args, string $body
     );
     lang_switch($previous);
 
-    return send_mail($to, $subject, implode("\n", $lines));
+    return send_mail($to, $subject, implode("\n", $lines), $stream);
 }
 
 /** The holder applies for a transfer. */
@@ -199,8 +199,7 @@ function transfer_create(array $domain, array $user, string $recipientName, stri
             'mail.transfer_new_subject',
             [(string)$domain['name']],
             t('mail.transfer_new_body', (string)$domain['name'], (string)$user['email'], $recipientName, $recipientEmail),
-            'en'
-        );
+            'en', 'management');
     }
 
     return ['ok' => true, 'error' => '', 'id' => $id];
@@ -289,8 +288,7 @@ function transfer_reject(int $id, string $note, string $staff): array
         'mail.transfer_rejected_subject',
         [(string)($domain['name'] ?? '')],
         t('mail.transfer_rejected_body', (string)($domain['name'] ?? ''), $note),
-        $language
-    );
+        $language, 'management');
 
     return ['ok' => true, 'error' => ''];
 }

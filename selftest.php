@@ -364,6 +364,40 @@ foreach ($tableFixes as $table => $sql) {
 
 $transport = mail_transport();
 $smtp      = mail_settings();
+$tx        = mail_tx_settings();
+
+$note(
+    'transactional mail stream configured',
+    mail_tx_ready(),
+    'Configure the BillionMail stream under Administration -> Mail (host, mailbox and password).'
+);
+if (mail_tx_ready()) {
+    $note(
+        'transactional sender address usable',
+        valid_email_addr(mail_tx_from_address()),
+        'Set the transactional sender to noreply@nic.freedns.my under Administration -> Mail.'
+    );
+    $errno  = 0;
+    $errstr = '';
+    $probe  = @fsockopen(
+        ($tx['secure'] === 'ssl' ? 'ssl://' : '') . $tx['host'],
+        $tx['port'],
+        $errno,
+        $errstr,
+        5
+    );
+    if (is_resource($probe)) {
+        @fclose($probe);
+        $note('transactional SMTP port reachable', true);
+    } else {
+        $note(
+            'transactional SMTP port reachable',
+            false,
+            'Could not open ' . $tx['host'] . ':' . $tx['port'] . ' — ' . $errstr
+            . '. Check the BillionMail container and port.'
+        );
+    }
+}
 
 if ($transport === 'smtp') {
     $note('mail transport: SMTP ' . $smtp['host'] . ':' . $smtp['port'] . ' (' . $smtp['secure'] . ')', true);
@@ -407,9 +441,9 @@ if ($transport === 'smtp') {
 }
 
 $note(
-    'sender address usable',
-    valid_email_addr(mail_from_address()),
-    'Set a sender address under Administration -> Mail.'
+    'management sender address usable',
+    valid_email_addr(mail_management_from()),
+    'Set the management sender (support@freedns.my) under Administration -> Mail.'
 );
 
 /* ---------------- hidden back-office entry ---------------- */

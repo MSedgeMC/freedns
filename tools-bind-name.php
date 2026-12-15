@@ -131,7 +131,7 @@ $body = "Hello,\n\n"
     . " and we will sort it out.\n\n"
     . "-- \nfreedns.my\n";
 
-$sent = send_mail($email, $subject, $body);
+$sent = send_mail($email, $subject, $body, 'management');
 echo $sent ? "mail accepted for " . $email . "\n" : "mail FAILED: " . (string)($GLOBALS['FD_MAIL_ERROR'] ?? '') . "\n";
 echo "from: " . (string)(mail_settings()['user'] ?? '') . "\n";
 log_action('name_bind_mail', 'domain', (int)$domain['id'], $email . ' ' . ($sent ? 'sent' : 'failed'));

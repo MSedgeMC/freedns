@@ -1745,7 +1745,7 @@ function notify_admin_new_request(array $domain, array $records): void
     $subject = t('mail.request_subject', (string)$domain['name']);
     lang_switch($previous);
 
-    send_mail($to, $subject, implode("\n", $lines));
+    send_mail($to, $subject, implode("\n", $lines), 'management');
 }
 
 function notify_admin_new_change(array $domain, array $change, array $records): void
@@ -1782,7 +1782,7 @@ function notify_admin_new_change(array $domain, array $change, array $records): 
     $subject = t('mail.change_subject', (string)$domain['name']);
     lang_switch($previous);
 
-    send_mail($to, $subject, implode("\n", $lines));
+    send_mail($to, $subject, implode("\n", $lines), 'management');
 }
 
 function notify_applicant_decision(array $domain, array $records): void

@@ -248,7 +248,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 : 'Your request was not approved.'],
                             $action === 'approve' ? [] : ['', 'Reason: ' . $reason],
                             ['', rtrim(app_base_url(), '/') . '/account/email.php']
-                        )));
+                        )), 'management');
                     lang_switch($previous);
                 }
                 flash($action === 'approve' ? 'Approved.' : 'Rejected.', 'ok');

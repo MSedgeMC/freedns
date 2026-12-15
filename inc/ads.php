@@ -439,7 +439,7 @@ function ad_remind(): int
                 'Buyer: ' . (string)$order['contact_name'] . ' <' . $to . '>',
                 '',
                 rtrim(app_base_url(), '/') . '/admin/ads.php',
-            ]));
+            ]), 'management');
             lang_switch($previous);
         }
 

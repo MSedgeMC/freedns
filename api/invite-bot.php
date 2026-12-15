@@ -100,7 +100,7 @@ $body = "Hello,\n\n"
     . "If you did not ask for this, ignore this message and the code stays unused.\n\n"
     . "-- \n" . $title . "\n";
 
-$sent = send_mail($email, $subject, $body);
+$sent = send_mail($email, $subject, $body, 'management');
 $fail = (string)($GLOBALS['FD_MAIL_ERROR'] ?? '');
 if (!$sent) {
     db_query('UPDATE invites SET note = ? WHERE code = ?', [mb_substr($note, 0, 150) . ' · MAIL FAILED', $code]);

@@ -110,7 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
                             . 'looks like a threat is held for a human instead of being forwarded.',
                             '',
                             rtrim(app_base_url(), '/') . '/account/mailroute.php',
-                        ]));
+                        ]), 'management');
                     lang_switch($previous);
                 }
                 redirect('forward-requests.php');
