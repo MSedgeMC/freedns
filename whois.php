@@ -21,6 +21,11 @@ $notices  = [];
 $sections = [];
 $isZh     = function_exists('is_zh') && is_zh();
 
+// Filled in below only when a valid name was queried; the page reads them either way, so they start empty.
+$ownZone      = '';
+$isSuffixRoot = false;
+$suffixOwner  = '';
+
 if ($input !== '') {
     if (!setting_bool('whois_enabled', true)) {
         $errors[] = t('whois.disabled');
