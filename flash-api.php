@@ -81,7 +81,16 @@ switch ($screen) {
         // through the same helpers request.php uses (valid_label, zone_by_name, collect_records_from_post,
         // generate_request_code, replace_records), so the Flash form cannot accept anything the HTML
         // form would reject, and both paths produce identical rows.
-        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string)($_POST['action'] ?? '') === 'submit') {
+        // The Flash form sends back the token printed below; without this check any page could
+        // submit a request in the visitor's place.
+        $flashSubmit = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
+            && (string)($_POST['action'] ?? '') === 'submit';
+        if ($flashSubmit && !hash_equals(csrf_token(), (string)($_POST['csrf'] ?? ''))) {
+            echo 'RESULT:err|' . ($zh ? '页面已过期，请刷新后重试。' : 'The page expired, reload it and try again.') . "\n";
+            $flashSubmit = false;
+        }
+
+        if ($flashSubmit) {
             $zoneName = strtolower(trim((string)($_POST['zone'] ?? '')));
             $labelIn  = trim((string)($_POST['label'] ?? ''));
             $typeIn   = strtoupper(trim((string)($_POST['type'] ?? 'A')));
