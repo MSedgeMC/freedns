@@ -27,6 +27,12 @@ const CFL_OPENID_CONFIG = 'https://dash.cloudflare.com/.well-known/openid-config
 const CFL_SCOPE     = 'user-details.read';
 const CFL_SESSION   = 'FD_CLOUDFLARE';
 
+/** Pick a message in the language the page is being shown in (Chinese for /zh and /zh-hant). */
+function cfl_t(string $en, string $zh): string
+{
+    return function_exists('is_zh') && is_zh() ? $zh : $en;
+}
+
 /* ------------------------------------------------------------------ config */
 
 function cfl_setting(string $key, string $default = ''): string
@@ -174,19 +180,22 @@ function cfl_http(string $method, string $url, array $headers = [], ?string $bod
 /* ------------------------------------------------------------------- flow */
 
 /** Start the flow. $mode is "login" or "link"; $linkUserId is the signed-in account when linking. */
-function cfl_begin(string $mode = 'login', ?int $linkUserId = null): void
+function cfl_begin(string $mode = 'login', ?int $linkUserId = null, string $returnTo = ''): void
 {
     fd_start_session();
 
     $state    = bin2hex(random_bytes(16));
     $verifier = bin2hex(random_bytes(32));
     $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+    $returnTarget = $returnTo !== '' ? safe_relative_url($returnTo, '') : '';
 
     $_SESSION[CFL_SESSION] = [
         'state'    => $state,
         'verifier' => $verifier,
         'mode'     => $mode === 'link' ? 'link' : 'login',
         'user'     => $linkUserId ?? 0,
+        'lang'     => function_exists('lang') ? lang() : 'en',
+        'return'   => $returnTarget,
         'at'       => time(),
     ];
 
@@ -218,7 +227,7 @@ function cfl_callback(): array
     unset($_SESSION[CFL_SESSION]);
 
     if (!is_array($saved) || (int)($saved['at'] ?? 0) < time() - 900) {
-        return $fail('The sign-in attempt expired. Please start again.');
+        return $fail(cfl_t('The sign-in attempt expired. Please start again.', '登录尝试已过期，请重新开始。'));
     }
 
     $mode = (string)($saved['mode'] ?? 'login');
@@ -226,16 +235,17 @@ function cfl_callback(): array
 
     $state = trim((string)($_GET['state'] ?? ''));
     if ($state === '' || !hash_equals((string)$saved['state'], $state)) {
-        return $fail('The state did not match. Please start again.', $mode, $link);
+        return $fail(cfl_t('The state did not match. Please start again.', '登录状态校验失败，请重新开始。'), $mode, $link);
     }
     if (($_GET['error'] ?? '') !== '') {
         $detail = trim((string)($_GET['error_description'] ?? ''));
-        return $fail('Cloudflare answered: ' . (string)$_GET['error'] . ($detail !== '' ? ' — ' . $detail : ''), $mode, $link);
+        return $fail(cfl_t('Cloudflare answered: ', 'Cloudflare 返回错误：')
+            . (string)$_GET['error'] . ($detail !== '' ? ' — ' . $detail : ''), $mode, $link);
     }
 
     $code = trim((string)($_GET['code'] ?? ''));
     if ($code === '') {
-        return $fail('Cloudflare did not send an authorization code.', $mode, $link);
+        return $fail(cfl_t('Cloudflare did not send an authorization code.', 'Cloudflare 没有返回授权码。'), $mode, $link);
     }
 
     $form = [
@@ -263,7 +273,7 @@ function cfl_callback(): array
     }
 
     if (!$token['ok'] || !is_array($token['data']) || empty($token['data']['access_token'])) {
-        return $fail('Could not get a token: ' . (string)$token['error'], $mode, $link);
+        return $fail(cfl_t('Could not get a token: ', '获取访问令牌失败：') . (string)$token['error'], $mode, $link);
     }
 
     $access = (string)$token['data']['access_token'];
@@ -277,7 +287,7 @@ function cfl_callback(): array
         if (is_array($me['data']) && isset($me['data']['errors'][0]['message'])) {
             $why = (string)$me['data']['errors'][0]['message'];
         }
-        return $fail('Could not read the Cloudflare profile: ' . $why, $mode, $link);
+        return $fail(cfl_t('Could not read the Cloudflare profile: ', '读取 Cloudflare 账户资料失败：') . $why, $mode, $link);
     }
 
     return [
@@ -321,22 +331,31 @@ function cfl_user_by_id(string $cloudflareId): ?array
 function cfl_bind(int $userId, array $identity): array
 {
     if (!cfl_columns_ready()) {
-        return ['ok' => false, 'error' => 'The Cloudflare columns are missing: import upgrade-cloudflare-oauth.sql first.'];
+        return ['ok' => false, 'error' => cfl_t(
+            'The Cloudflare columns are missing: import upgrade-cloudflare-oauth.sql first.',
+            '数据库缺少 Cloudflare 字段：请先导入 upgrade-cloudflare-oauth.sql。'
+        )];
     }
     if ($identity['id'] === '') {
-        return ['ok' => false, 'error' => 'Cloudflare did not send an account id.'];
+        return ['ok' => false, 'error' => cfl_t('Cloudflare did not send an account id.', 'Cloudflare 没有返回账号 ID。')];
     }
 
     $other = cfl_user_by_id($identity['id']);
     if ($other !== null && (int)$other['id'] !== $userId) {
-        return ['ok' => false, 'error' => 'That Cloudflare account is already linked to another user.'];
+        return ['ok' => false, 'error' => cfl_t(
+            'That Cloudflare account is already linked to another user.',
+            '这个 Cloudflare 账户已经绑定到另一个用户了。'
+        )];
     }
 
     $current = db_one('SELECT * FROM users WHERE id = ?', [$userId]);
     if ($current !== null) {
         $existing = trim((string)($current['cloudflare_id'] ?? ''));
         if ($existing !== '' && $existing !== $identity['id']) {
-            return ['ok' => false, 'error' => 'Another Cloudflare account is already linked here. Unlink it first.'];
+            return ['ok' => false, 'error' => cfl_t(
+                'Another Cloudflare account is already linked here. Unlink it first.',
+                '当前账号已经绑定了另一个 Cloudflare 账户，请先解绑。'
+            )];
         }
     }
 
@@ -346,7 +365,10 @@ function cfl_bind(int $userId, array $identity): array
             [$identity['id'], $identity['email'] !== '' ? $identity['email'] : null, $userId]
         );
     } catch (Throwable $e) {
-        return ['ok' => false, 'error' => 'That Cloudflare account could not be linked (it may already be in use).'];
+        return ['ok' => false, 'error' => cfl_t(
+            'That Cloudflare account could not be linked (it may already be in use).',
+            '绑定 Cloudflare 失败（这个账户可能已被使用）。'
+        )];
     }
     log_action('cloudflare_linked', 'user', $userId, $identity['id'] . ' ' . $identity['email']);
 
@@ -400,16 +422,19 @@ function cfl_username(string $name, string $email): string
 function cfl_login(array $identity): array
 {
     if (!cfl_columns_ready()) {
-        return ['ok' => false, 'error' => 'The Cloudflare columns are missing: import upgrade-cloudflare-oauth.sql first.', 'user' => null, 'created' => false];
+        return ['ok' => false, 'error' => cfl_t(
+            'The Cloudflare columns are missing: import upgrade-cloudflare-oauth.sql first.',
+            '数据库缺少 Cloudflare 字段：请先导入 upgrade-cloudflare-oauth.sql。'
+        ), 'user' => null, 'created' => false];
     }
     if ($identity['id'] === '') {
-        return ['ok' => false, 'error' => 'Cloudflare did not send an account id.', 'user' => null, 'created' => false];
+        return ['ok' => false, 'error' => cfl_t('Cloudflare did not send an account id.', 'Cloudflare 没有返回账号 ID。'), 'user' => null, 'created' => false];
     }
 
     $user = cfl_user_by_id($identity['id']);
     if ($user !== null) {
         if ((string)$user['status'] === 'suspended') {
-            return ['ok' => false, 'error' => 'This account is suspended.', 'user' => null, 'created' => false];
+            return ['ok' => false, 'error' => cfl_t('This account is suspended.', '该账号已被停用。'), 'user' => null, 'created' => false];
         }
 
         return ['ok' => true, 'error' => '', 'user' => $user, 'created' => false];
@@ -423,12 +448,13 @@ function cfl_login(array $identity): array
     if ($identity['email'] !== '' && valid_email_addr($identity['email'])) {
         $byMail = db_one('SELECT id FROM users WHERE email_lower = ? LIMIT 1', [$identity['email']]);
         if ($byMail !== null) {
-            $zh = function_exists('is_zh') && is_zh();
             return [
                 'ok' => false,
-                'error' => $zh
-                    ? '这个邮箱已经有本站账号了。为安全起见，Cloudflare 不会仅凭邮箱自动绑定：请先用原来的方式登录，再到「关联账户」里绑定 Cloudflare。'
-                    : 'That e-mail already has an account here. For safety, Cloudflare is not linked automatically by e-mail: sign in the usual way first, then link it under Linked accounts.',
+                'reason' => 'email_exists',
+                'error' => cfl_t(
+                    'That e-mail already has an account here. For safety, Cloudflare is not linked automatically by e-mail: sign in the usual way first, then link it under Linked accounts.',
+                    '这个邮箱已经有本站账号了。为安全起见，Cloudflare 不会仅凭邮箱自动绑定：请先用原来的方式登录，再到「关联账户」里绑定 Cloudflare。'
+                ),
                 'user' => null,
                 'created' => false,
             ];
@@ -436,12 +462,13 @@ function cfl_login(array $identity): array
     }
 
     if (!cfl_allow_signup()) {
-        $zh = function_exists('is_zh') && is_zh();
         return [
             'ok' => false,
-            'error' => $zh
-                ? 'Cloudflare 登录目前不开放新注册：请先用原来的方式登录，再到「关联账户」里绑定 Cloudflare。'
-                : 'Cloudflare sign-up is not open right now: sign in the usual way first, then link Cloudflare under Linked accounts.',
+            'reason' => 'signup_disabled',
+            'error' => cfl_t(
+                'Cloudflare sign-up is not open right now: sign in the usual way first, then link Cloudflare under Linked accounts.',
+                'Cloudflare 登录目前不开放新注册：请先用原来的方式登录，再到「关联账户」里绑定 Cloudflare。'
+            ),
             'user' => null,
             'created' => false,
         ];
@@ -454,11 +481,14 @@ function cfl_login(array $identity): array
             exit;
         }
 
-        return ['ok' => false, 'error' => 'The registry is under maintenance; try again later.', 'user' => null, 'created' => false];
+        return ['ok' => false, 'error' => cfl_t('The registry is under maintenance; try again later.', '本站正在维护中，请稍后再试。'), 'user' => null, 'created' => false];
     }
 
     if ($identity['email'] === '' || !valid_email_addr($identity['email'])) {
-        return ['ok' => false, 'error' => 'Cloudflare did not return a usable e-mail address, so an account cannot be created.', 'user' => null, 'created' => false];
+        return ['ok' => false, 'error' => cfl_t(
+            'Cloudflare did not return a usable e-mail address, so an account cannot be created.',
+            'Cloudflare 没有返回可用的邮箱地址，无法创建账号。'
+        ), 'user' => null, 'created' => false];
     }
 
     $username = cfl_username($identity['name'], $identity['email']);
@@ -497,7 +527,10 @@ function cfl_login(array $identity): array
     } catch (Throwable $e) {
         log_action('cloudflare_signup_failed', 'user', null, $identity['id'] . ' ' . $e->getMessage());
 
-        return ['ok' => false, 'error' => 'The account could not be created (the e-mail may have just been registered).', 'user' => null, 'created' => false];
+        return ['ok' => false, 'error' => cfl_t(
+            'The account could not be created (the e-mail may have just been registered).',
+            '创建账号失败（这个邮箱可能刚刚被注册）。'
+        ), 'user' => null, 'created' => false];
     }
 
     $id = (int)db()->lastInsertId();
@@ -506,7 +539,7 @@ function cfl_login(array $identity): array
     $user = db_one('SELECT * FROM users WHERE id = ?', [$id]);
 
     return $user === null
-        ? ['ok' => false, 'error' => 'The account was created but cannot be read back.', 'user' => null, 'created' => true]
+        ? ['ok' => false, 'error' => cfl_t('The account was created but cannot be read back.', '账号已创建，但读取失败。'), 'user' => null, 'created' => true]
         : ['ok' => true, 'error' => '', 'user' => $user, 'created' => true];
 }
 

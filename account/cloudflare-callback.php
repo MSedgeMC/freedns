@@ -19,10 +19,25 @@ require dirname(__DIR__) . '/inc/bootstrap.php';
 
 fd_start_session();
 
-$zh    = function_exists('lang') && is_zh();
-$user  = current_user();
-$do    = strtolower(trim((string)($_GET['do'] ?? '')));
-$error = '';
+/*
+ * Cloudflare always sends the visitor back to the canonical English callback URL. Remember the language
+ * the flow started in, so a Chinese visitor still gets the Chinese page and error messages. A visitor who
+ * deliberately opens the /zh/ URL keeps Chinese even if they started in English.
+ */
+$savedCfl  = $_SESSION[CFL_SESSION] ?? [];
+$cflLang   = is_array($savedCfl) ? (string)($savedCfl['lang'] ?? '') : '';
+$cflReturn = is_array($savedCfl) ? (string)($savedCfl['return'] ?? '') : '';
+$isCallback = isset($_GET['code']) || isset($_GET['state']) || isset($_GET['error']);
+if ($isCallback && function_exists('lang') && lang() === 'en' && $cflLang !== ''
+    && function_exists('fd_languages') && array_key_exists($cflLang, fd_languages())) {
+    $GLOBALS['FD_FORCE_LANG'] = $cflLang;
+}
+
+$zh          = function_exists('lang') && is_zh();
+$user        = current_user();
+$do          = strtolower(trim((string)($_GET['do'] ?? '')));
+$error       = '';
+$errorReason = '';
 
 /* A signed-in visitor who clicks the login button is really trying to link. */
 if ($do === 'login' && $user !== null) {
@@ -54,7 +69,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
         } elseif ($do === 'link' && $user === null) {
             $error = $zh ? '请先登录，再绑定 Cloudflare 账户。' : 'Please sign in first, then link the Cloudflare account.';
         } else {
-            cfl_begin($do, $do === 'link' && $user !== null ? (int)$user['id'] : null);
+            $returnTo = $do === 'link' ? url('account/connections.php') : url('account/index.php');
+            cfl_begin($do, $do === 'link' && $user !== null ? (int)$user['id'] : null, $returnTo);
             exit;
         }
     }
@@ -77,7 +93,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
                     $bind = cfl_bind($target, $identity);
                     if ($bind['ok']) {
                         flash($zh ? 'Cloudflare 账户已绑定 ✓' : 'The Cloudflare account is now linked.', 'ok');
-                        redirect(url('account/cloudflare-callback.php'));
+                        redirect($cflReturn !== '' ? $cflReturn : url('account/cloudflare-callback.php'));
                     }
                     $error = $bind['error'];
                     log_action('cloudflare_link_failed', 'user', $target, $error);
@@ -91,9 +107,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
                     } else {
                         flash($zh ? '已用 Cloudflare 登录 ✓' : 'Signed in with Cloudflare.', 'ok');
                     }
-                    redirect(url('account/index.php'));
+                    redirect($cflReturn !== '' ? $cflReturn : url('account/index.php'));
                 }
                 $error = (string)($login['error'] ?? 'Unknown error.');
+                $errorReason = (string)($login['reason'] ?? '');
                 log_action('cloudflare_login_failed', 'user', null, $error);
             }
         }
@@ -114,6 +131,12 @@ page_header($zh ? '通过 Cloudflare 登录' : 'Sign in with Cloudflare');
 
 <?php if ($error !== ''): ?>
 <p class="msg error"><?= h($error) ?></p>
+<?php if (in_array($errorReason, ['email_exists', 'signup_disabled'], true)): ?>
+<p><a class="btn" href="<?= h(url('account/login.php')) ?>"><?= h($zh ? '先用已有账号登录' : 'Sign in with the existing account') ?></a></p>
+<p class="hint"><?= h($zh
+    ? '登录后打开「关联账户」页面，就可以把 Cloudflare 绑定到现有账号；绑定后就能用 Cloudflare 一键登录。'
+    : 'After signing in, open Linked accounts to link Cloudflare; from then on Cloudflare signs you in with one click.') ?></p>
+<?php endif; ?>
 <?php endif; ?>
 
 <?php if (!cfl_columns_ready()): ?>
