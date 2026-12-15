@@ -70,6 +70,7 @@ $hasGithub = github_available() && !(function_exists('theme_is_euorg') && theme_
 $hasVcci   = vcci_configured() && vcci_columns_ready();
 $hasNodeloc = nodeloc_configured() && nodeloc_columns_ready()
     && !(function_exists('theme_is_euorg') && theme_is_euorg());
+$hasCloudflare = cfl_available() && !(function_exists('theme_is_euorg') && theme_is_euorg());
 
 page_header(t('account.login_heading'));
 ?>
@@ -124,7 +125,7 @@ page_header(t('account.login_heading'));
 </form>
 
 <?php if ($vcSkin): ?>
-  <?php if ($hasGithub || $hasNodeloc || $hasVcci): ?>
+  <?php if ($hasGithub || $hasNodeloc || $hasVcci || $hasCloudflare): ?>
   <div class="auth-sep"><span><?= h($zh ? '或' : 'or') ?></span></div>
   <div class="auth-providers">
     <?php if ($hasGithub): ?>
@@ -143,6 +144,12 @@ page_header(t('account.login_heading'));
     <a class="btn-oauth" href="<?= h(url('account/vcci-callback.php?do=login')) ?>">
       <img class="oauth-logo" src="<?= h(app_base_url() . '/assets/logo-vc-nic.svg') ?>" alt="" width="28" height="28" decoding="async">
       <span><?= h($zh ? '使用 VC.CI NIC 登录' : 'Login with VC.CI NIC') ?></span>
+    </a>
+    <?php endif; ?>
+    <?php if ($hasCloudflare): ?>
+    <a class="btn-oauth" href="<?= h(url('account/cloudflare-callback.php?do=login')) ?>">
+      <img class="oauth-logo" src="<?= h(app_base_url() . '/assets/logo-cloudflare.svg') ?>" alt="" width="28" height="28" decoding="async">
+      <span><?= h($zh ? '使用 Cloudflare 继续' : 'Continue with Cloudflare') ?></span>
     </a>
     <?php endif; ?>
   </div>
@@ -190,6 +197,16 @@ page_header(t('account.login_heading'));
       ? '如果你有 NodeLoc 账户，可以直接用它登录本站；第一次登录会自动建号，之后可在控制台解绑。'
       : 'If you have a NodeLoc account you can sign in with it. The first sign-in creates a local account.') ?></p>
   <p><a href="<?= h(url('account/nodeloc.php?do=login')) ?>"><?= h($zh ? '用 NodeLoc 登录' : 'Sign in with NodeLoc') ?></a></p>
+  <?php endif; ?>
+
+  <?php if ($hasCloudflare): ?>
+  <p>
+  <h3><?= h($zh ? '用 Cloudflare 登录' : 'Sign in with Cloudflare') ?></h3>
+  <p><?= h($zh
+      ? '如果你有 Cloudflare 账户，可以直接用它登录本站；第一次登录会自动建号（邮箱已注册时请先登录再绑定）。'
+      : 'If you have a Cloudflare account you can sign in with it. The first sign-in creates a local account (if the e-mail is already registered, sign in first and link it).') ?></p>
+  <p><a href="<?= h(url('account/cloudflare-callback.php?do=login')) ?>"><?= h($zh ? '用 Cloudflare 登录' : 'Sign in with Cloudflare') ?></a></p>
+  </p>
   <?php endif; ?>
 
   <?php if (function_exists('theme_is_euorg') && theme_is_euorg()): ?>

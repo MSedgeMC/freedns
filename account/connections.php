@@ -4,8 +4,9 @@ declare(strict_types=1);
 /**
  * freedns.my - console: the outside accounts that can sign in here.
  *
- * Two providers, one page: GitHub and NodeLoc. Each shows whether it is linked and offers the one action
- * that makes sense - link it, or unlink it. Linking is a normal OAuth round trip back to this page.
+ * The outside providers, one page: GitHub, NodeLoc and Cloudflare. Each shows whether it is linked and offers
+ * the one action that makes sense - link it, or unlink it. Linking is a normal OAuth round trip back to this
+ * page.
  *
  * GitHub requires an account that is at least github_min_age_years() old (1 by default); the check runs in
  * the GitHub callback, so a fresh account is refused there with a plain message.
@@ -40,6 +41,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         flash($L('The NodeLoc account was unlinked.', '已解绑 NodeLoc 账户。'), 'ok');
         redirect('connections.php');
     }
+    if ($which === 'cloudflare') {
+        cfl_unbind((int)$fresh['id']);
+        flash($L('The Cloudflare account was unlinked.', '已解绑 Cloudflare 账户。'), 'ok');
+        redirect('connections.php');
+    }
 }
 
 $fresh = db_one('SELECT * FROM users WHERE id = ?', [(int)$user['id']]) ?? $user;
@@ -50,6 +56,9 @@ $githubAt   = trim((string)($fresh['github_linked_at'] ?? ''));
 $nodelocOn  = trim((string)($fresh['nodeloc_id'] ?? '')) !== '';
 $nodelocMail = trim((string)($fresh['nodeloc_email'] ?? ''));
 $nodelocAt  = trim((string)($fresh['nodeloc_linked_at'] ?? ''));
+$cloudflareOn   = trim((string)($fresh['cloudflare_id'] ?? '')) !== '';
+$cloudflareMail = trim((string)($fresh['cloudflare_email'] ?? ''));
+$cloudflareAt   = trim((string)($fresh['cloudflare_linked_at'] ?? ''));
 
 $hasPassword = user_has_password($fresh);
 
@@ -135,6 +144,38 @@ page_header($L('Linked accounts', '关联账户'));
   <a class="btn" href="<?= h(url('account/nodeloc.php?do=link')) ?>"><?= h($L('Link a NodeLoc account', '绑定 NodeLoc 账户')) ?></a>
 <?php else: ?>
   <span class="hint"><?= h($L('NodeLoc sign-in is not configured.', 'NodeLoc 登录尚未配置。')) ?></span>
+<?php endif; ?>
+</p>
+
+<hr>
+
+<h2>Cloudflare</h2>
+<table>
+  <tr>
+    <th><?= h($L('State', '状态')) ?></th>
+    <td>
+      <?php if ($cloudflareOn): ?>
+        <span class="ok"><?= h($L('linked', '已绑定')) ?></span>
+        <?= $cloudflareMail !== '' ? '<code>' . h($cloudflareMail) . '</code>' : '' ?>
+        <?= $cloudflareAt !== '' ? '<span class="small">(' . h($cloudflareAt) . ')</span>' : '' ?>
+      <?php else: ?>
+        <span class="hint"><?= h($L('not linked', '未绑定')) ?></span>
+      <?php endif; ?>
+    </td>
+  </tr>
+</table>
+
+<p>
+<?php if ($cloudflareOn): ?>
+  <form method="post" action="<?= h(url('account/connections.php')) ?>" style="display:inline">
+    <?= csrf_field() ?>
+    <input type="hidden" name="unlink" value="cloudflare">
+    <input type="submit" value="<?= h($L('Unlink Cloudflare', '解绑 Cloudflare')) ?>">
+  </form>
+<?php elseif (cfl_available()): ?>
+  <a class="btn" href="<?= h(url('account/cloudflare-callback.php?do=link')) ?>"><?= h($L('Link a Cloudflare account', '绑定 Cloudflare 账户')) ?></a>
+<?php else: ?>
+  <span class="hint"><?= h($L('Cloudflare sign-in is not configured.', 'Cloudflare 登录尚未配置。')) ?></span>
 <?php endif; ?>
 </p>
 

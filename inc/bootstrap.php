@@ -158,6 +158,7 @@ require_once FD_INC . '/vcci.php';
 /* vc.ci domain migration (read-only against the vc.ci database) */
 require_once FD_INC . '/vcci-migrate.php';
 require_once FD_INC . '/nodeloc.php';
+require_once FD_INC . '/cloudflare-oauth.php';
 
 /* record type matrix and developer gating */
 require_once FD_INC . '/record-types.php';

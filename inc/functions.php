@@ -498,6 +498,11 @@ function default_settings(): array
         'github_client_id'              => '',
         'github_client_secret'          => '',
         'github_allow_signup'           => '1',
+        // Signing in with Cloudflare (OAuth client with user-details.read); off until configured.
+        'cloudflare_enabled'            => '0',
+        'cloudflare_client_id'          => '',
+        'cloudflare_client_secret'      => '',
+        'cloudflare_allow_signup'       => '1',
         // Manage Records can be closed for visitors who are not signed in, with a notice of your own.
         'manage_closed'                 => '0',
         'manage_notice'                 => '',

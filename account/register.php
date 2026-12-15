@@ -295,7 +295,8 @@ $fdZh         = function_exists('is_zh') && is_zh();
 $fdHasGithub  = github_available() && setting_bool('github_allow_signup', true);
 $fdHasNodeloc = nodeloc_configured() && nodeloc_columns_ready();
 $fdHasVcci    = vcci_configured() && vcci_columns_ready();
-if ($fdVcSkin && ($fdHasGithub || $fdHasNodeloc || $fdHasVcci)): ?>
+$fdHasCloudflare = cfl_available() && setting_bool('cloudflare_allow_signup', true);
+if ($fdVcSkin && ($fdHasGithub || $fdHasNodeloc || $fdHasVcci || $fdHasCloudflare)): ?>
 <div class="auth-sep"><span><?= h($fdZh ? '或' : 'or') ?></span></div>
 <div class="auth-providers">
   <?php if ($fdHasGithub): ?>
@@ -314,6 +315,12 @@ if ($fdVcSkin && ($fdHasGithub || $fdHasNodeloc || $fdHasVcci)): ?>
   <a class="btn-oauth" href="<?= h(url('account/vcci-callback.php?do=login')) ?>">
     <img class="oauth-logo" src="<?= h(app_base_url() . '/assets/logo-vc-nic.svg') ?>" alt="" width="28" height="28" decoding="async">
     <span><?= h($fdZh ? '使用 VC.CI NIC 登录' : 'Login with VC.CI NIC') ?></span>
+  </a>
+  <?php endif; ?>
+  <?php if ($fdHasCloudflare): ?>
+  <a class="btn-oauth" href="<?= h(url('account/cloudflare-callback.php?do=login')) ?>">
+    <img class="oauth-logo" src="<?= h(app_base_url() . '/assets/logo-cloudflare.svg') ?>" alt="" width="28" height="28" decoding="async">
+    <span><?= h($fdZh ? '使用 Cloudflare 继续' : 'Continue with Cloudflare') ?></span>
   </a>
   <?php endif; ?>
 </div>

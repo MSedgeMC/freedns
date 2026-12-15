@@ -109,6 +109,7 @@ function admin_nav_zh(): array
         'ui-browser.php'       => '界面与浏览器',
         'dns-providers.php'    => 'DNS 服务商',
         'vcci.php'             => 'vc.ci 登录',
+        'cloudflare-login.php' => 'Cloudflare 登录',
         'developers.php'       => '开发者申请',
         '/blog/admin/index.php'    => '博客文章',
         '/blog/admin/comments.php' => '博客评论',

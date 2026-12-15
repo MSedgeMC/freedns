@@ -333,6 +333,9 @@ CREATE TABLE IF NOT EXISTS users (
   github_id      VARCHAR(32)  DEFAULT NULL,
   github_login   VARCHAR(64)  DEFAULT NULL,
   github_linked_at DATETIME   DEFAULT NULL,
+  cloudflare_id  VARCHAR(64)  DEFAULT NULL,
+  cloudflare_email VARCHAR(190) DEFAULT NULL,
+  cloudflare_linked_at DATETIME DEFAULT NULL,
   quota_unlimited TINYINT(1)  NOT NULL DEFAULT 0,
   quota_limit     SMALLINT UNSIGNED DEFAULT NULL,
   quota_bonus     SMALLINT UNSIGNED NOT NULL DEFAULT 0,
@@ -355,6 +358,7 @@ CREATE TABLE IF NOT EXISTS users (
   UNIQUE KEY uniq_user_username (username_lower),
   UNIQUE KEY uniq_user_email (email_lower),
   UNIQUE KEY uniq_user_github (github_id),
+  UNIQUE KEY uniq_users_cloudflare (cloudflare_id),
   KEY idx_user_status (status),
   KEY idx_user_verify (verify_token),
   KEY idx_user_reset (reset_token)

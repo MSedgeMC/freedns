@@ -106,6 +106,7 @@ function nav_admin(): array
         'ui-browser.php'       => 'Interface and browsers',
 
         'vcci.php'             => 'vc.ci sign-in',
+        'cloudflare-login.php' => 'Cloudflare sign-in',
         'developers.php'       => 'Developer requests',
         'faq.php'              => 'FAQ',
         'faq-i18n.php'         => 'FAQ translations',
@@ -136,7 +137,7 @@ function nav_admin_groups(): array
         'Servers'  => ['servers.php', 'holds.php'],
         'Money'    => ['finance.php', 'ads.php', 'shop.php', 'redeem-codes.php', 'market.php', 'partners.php', 'reviews.php'],
         'Platform' => ['openplatform.php', 'messages.php', 'settings.php', 'logs.php', 'export.php', 'ui-browser.php'],
-        'Extras'   => ['dns-providers.php', 'vcci.php', 'developers.php', 'faq.php', 'faq-i18n.php'],
+        'Extras'   => ['dns-providers.php', 'vcci.php', 'cloudflare-login.php', 'developers.php', 'faq.php', 'faq-i18n.php'],
         'Blog'     => ['/blog/admin/index.php', '/blog/admin/comments.php',
                        '/blog/admin/authors.php', '/blog/admin/message.php'],
     ];
