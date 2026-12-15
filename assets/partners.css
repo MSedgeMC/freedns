@@ -7,7 +7,9 @@
    ========================================================================== */
 
 .pd-page { max-width: 1120px; margin: 0 auto; }
-.pd-intro h1 { font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; margin: 4px 0 6px; }
+.pd-page [hidden] { display: none !important; }
+.pd-intro h1,
+.pd-intro .pd-title { font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; margin: 4px 0 6px; }
 .pd-intro .sub { font-size: 14px; color: #64748b; margin: 0 0 22px; }
 
 /* --------------------------------------------------------------- the panel */
@@ -25,6 +27,9 @@
 }
 
 .pd-search-wrap { position: relative; flex: 1 1 320px; min-width: 220px; }
+
+/* The vc form rule caps every search input at 560px; in this toolbar the input should fill its wrap. */
+body.theme-vc .pd-page .pd-search { width: 100%; max-width: none; }
 
 .pd-search {
     width: 100%;
@@ -149,24 +154,57 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
 }
 
 .pd-name {
-    font-size: 20px;
+    font-size: 19px;
     font-weight: 700;
     letter-spacing: -.01em;
     color: #2563eb;
     text-decoration: none;
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 5px;
-    max-width: 100%;
-    word-break: break-word;
+    min-width: 0;
+    flex: 1 1 auto;
+    line-height: 1.28;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .pd-name:hover { color: #1d4ed8; text-decoration: underline; }
-.pd-arrow { font-size: 14px; font-weight: 600; color: #94a3b8; }
+.pd-arrow { font-size: 14px; font-weight: 600; color: #94a3b8; flex: 0 0 auto; }
+
+/* A fetched platform icon; the letter tile is used when no icon could be stored. */
+.pd-icon {
+    width: 30px;
+    height: 30px;
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+}
+.pd-icon img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 3px;
+    object-fit: contain;
+}
+.pd-icon-letter {
+    font-size: 13px;
+    font-weight: 800;
+    line-height: 1;
+    background: hsl(var(--pc-hue, 215) 85% 94%);
+    color: hsl(var(--pc-hue, 215) 55% 34%);
+    border-color: hsl(var(--pc-hue, 215) 70% 88%);
+}
 
 .pd-pill {
     display: inline-flex;
@@ -178,6 +216,7 @@
     font-weight: 600;
     border: 1px solid transparent;
     white-space: nowrap;
+    flex: 0 0 auto;
 }
 
 .pd-pill-on  { background: #ecfdf3; color: #15803d; border-color: #bbf7d0; }
@@ -188,7 +227,8 @@
     font-size: 15px;
     line-height: 1.65;
     color: #475569;
-    word-break: break-all;
+    word-break: normal;
+    overflow-wrap: break-word;
     min-height: 48px;
 }
 
@@ -200,7 +240,8 @@
     gap: 7px;
     font-size: 13px;
     color: #64748b;
-    word-break: break-all;
+    word-break: normal;
+    overflow-wrap: anywhere;
 }
 
 .pd-repo a { color: #64748b; }
@@ -245,6 +286,13 @@
 }
 
 .pd-open:hover { text-decoration: underline; }
+
+/* The star widget is shared with the home page; in this card it sits between the repository row and
+   the chips, so it needs a little breathing room and no second divider. */
+.pd-rating { margin: 12px 0 2px; }
+.pd-rating .partner-rate { gap: 4px; }
+.pd-rating .partner-rate-summary { min-height: 18px; }
+.pd-rating .partner-rate-input { gap: 6px; }
 
 /* the first card is this registry */
 .pd-card.is-ours {
@@ -346,6 +394,34 @@ body.theme-vc .pd-page .pd-chip {
     border-radius: 6px;
 }
 
+/*
+ * The vc skin styles every button as a blue block. The five star buttons are buttons too, so they need
+ * an explicit reset with the same specificity; otherwise a signed-in visitor sees five grey blocks and
+ * cannot tell which score is already saved.
+ */
+body.theme-vc .pd-page .partner-rate-star {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0 1px;
+    margin: 0;
+    color: #cbd5e1;
+    font-size: 17px;
+    line-height: 1;
+}
+body.theme-vc .pd-page .partner-rate-star:hover,
+body.theme-vc .pd-page .partner-rate-star.is-on,
+body.theme-vc .pd-page .partner-rate-star.is-preview { color: #f59e0b; }
+body.theme-vc .pd-page .partner-rate-page {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+    font-size: 10.5px;
+    color: #94a3b8;
+}
+
 /* three columns, equal heights, content pinned to the bottom */
 body.theme-vc .pd-page .pd-grid,
 .pd-page .pd-grid {
@@ -365,4 +441,154 @@ body.theme-vc .pd-page .pd-grid,
 @media (max-width: 680px) {
     body.theme-vc .pd-page .pd-grid,
     .pd-page .pd-grid { grid-template-columns: 1fr; }
+}
+
+/* ==========================================================================
+   Dark theme
+
+   The vc palette flips --card / --ink / --line for html.theme-dark (and for
+   html.theme-auto when the system is dark). The directory was written against
+   a white sheet, so without these the page put bright-white cards on a near-
+   black background. Everything below is scoped to the directory; the light
+   theme is untouched.
+   ========================================================================== */
+
+html.theme-dark .pd-page { color: var(--ink, #e6edf7); }
+html.theme-dark .pd-panel,
+html.theme-dark .pd-card {
+    background: var(--card, #101a2c);
+    border-color: var(--line, #24324a);
+    box-shadow: var(--shadow-xs, 0 1px 2px rgba(0, 0, 0, .35));
+}
+html.theme-dark .pd-card:hover {
+    border-color: var(--slate-300, #3b4a63);
+    box-shadow: var(--shadow-md, 0 2px 8px rgba(0, 0, 0, .4));
+}
+html.theme-dark .pd-search {
+    background: var(--field-bg, #152036);
+    border-color: var(--line, #24324a);
+    color: var(--ink, #e6edf7);
+}
+html.theme-dark .pd-search::placeholder { color: var(--slate-400, #7d8ca6); }
+html.theme-dark .pd-search:focus {
+    background: var(--card, #101a2c);
+    border-color: var(--blue-500, #3b82f6);
+    box-shadow: 0 0 0 4px rgba(96, 165, 250, .15);
+}
+html.theme-dark .pd-kbd {
+    background: var(--card, #101a2c);
+    border-color: var(--line, #24324a);
+    color: var(--slate-400, #7d8ca6);
+}
+html.theme-dark .pd-name { color: var(--blue-600, #3b82f6); }
+html.theme-dark .pd-name:hover { color: var(--blue-700, #60a5fa); }
+html.theme-dark body.theme-vc .pd-page .pd-name { color: var(--blue-600, #3b82f6); }
+html.theme-dark body.theme-vc .pd-page .pd-name:hover { color: var(--blue-700, #60a5fa); }
+html.theme-dark .pd-desc { color: var(--slate-600, #a7b6cc); }
+html.theme-dark .pd-repo,
+html.theme-dark .pd-repo a,
+html.theme-dark .pd-showing,
+html.theme-dark .pd-note { color: var(--slate-500, #8b9bb4); }
+html.theme-dark .pd-pill-on {
+    background: rgba(74, 222, 128, .12);
+    color: #86efac;
+    border-color: rgba(74, 222, 128, .35);
+}
+html.theme-dark .pd-pill-off {
+    background: rgba(148, 163, 184, .10);
+    color: #cbd5e1;
+    border-color: rgba(148, 163, 184, .25);
+}
+html.theme-dark .pd-chip { background: #1e3a5f; color: #bfdbfe; }
+html.theme-dark body.theme-vc .pd-page .pd-chip { background: #1e3a5f; color: #bfdbfe; }
+html.theme-dark .pd-open { color: var(--blue-600, #60a5fa); }
+html.theme-dark .pd-icon {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+}
+html.theme-dark .pd-icon-letter {
+    background: hsl(var(--pc-hue, 215) 35% 18%);
+    color: hsl(var(--pc-hue, 215) 80% 78%);
+    border-color: hsl(var(--pc-hue, 215) 40% 28%);
+}
+html.theme-dark .pd-divider { border-top-color: var(--line-2, #1d2940); }
+html.theme-dark .pd-panel .vc-pd-filter-btn { color: var(--slate-600, #a7b6cc); }
+html.theme-dark .pd-panel .vc-pd-filter-btn:hover {
+    background: var(--surface-4, #1a2740);
+    color: var(--ink, #e6edf7);
+}
+html.theme-dark .pd-panel .vc-pd-filter-btn.is-active {
+    background: var(--blue-600, #2563eb);
+    color: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+    html.theme-auto .pd-page { color: var(--ink, #e6edf7); }
+    html.theme-auto .pd-panel,
+    html.theme-auto .pd-card {
+        background: var(--card, #101a2c);
+        border-color: var(--line, #24324a);
+        box-shadow: var(--shadow-xs, 0 1px 2px rgba(0, 0, 0, .35));
+    }
+    html.theme-auto .pd-card:hover {
+        border-color: var(--slate-300, #3b4a63);
+        box-shadow: var(--shadow-md, 0 2px 8px rgba(0, 0, 0, .4));
+    }
+    html.theme-auto .pd-search {
+        background: var(--field-bg, #152036);
+        border-color: var(--line, #24324a);
+        color: var(--ink, #e6edf7);
+    }
+    html.theme-auto .pd-search::placeholder { color: var(--slate-400, #7d8ca6); }
+    html.theme-auto .pd-search:focus {
+        background: var(--card, #101a2c);
+        border-color: var(--blue-500, #3b82f6);
+        box-shadow: 0 0 0 4px rgba(96, 165, 250, .15);
+    }
+    html.theme-auto .pd-kbd {
+        background: var(--card, #101a2c);
+        border-color: var(--line, #24324a);
+        color: var(--slate-400, #7d8ca6);
+    }
+    html.theme-auto .pd-name { color: var(--blue-600, #3b82f6); }
+    html.theme-auto .pd-name:hover { color: var(--blue-700, #60a5fa); }
+    html.theme-auto body.theme-vc .pd-page .pd-name { color: var(--blue-600, #3b82f6); }
+    html.theme-auto body.theme-vc .pd-page .pd-name:hover { color: var(--blue-700, #60a5fa); }
+    html.theme-auto .pd-desc { color: var(--slate-600, #a7b6cc); }
+    html.theme-auto .pd-repo,
+    html.theme-auto .pd-repo a,
+    html.theme-auto .pd-showing,
+    html.theme-auto .pd-note { color: var(--slate-500, #8b9bb4); }
+    html.theme-auto .pd-pill-on {
+        background: rgba(74, 222, 128, .12);
+        color: #86efac;
+        border-color: rgba(74, 222, 128, .35);
+    }
+    html.theme-auto .pd-pill-off {
+        background: rgba(148, 163, 184, .10);
+        color: #cbd5e1;
+        border-color: rgba(148, 163, 184, .25);
+    }
+    html.theme-auto .pd-chip { background: #1e3a5f; color: #bfdbfe; }
+    html.theme-auto body.theme-vc .pd-page .pd-chip { background: #1e3a5f; color: #bfdbfe; }
+    html.theme-auto .pd-open { color: var(--blue-600, #60a5fa); }
+    html.theme-auto .pd-icon {
+        background: #f8fafc;
+        border-color: #cbd5e1;
+    }
+    html.theme-auto .pd-icon-letter {
+        background: hsl(var(--pc-hue, 215) 35% 18%);
+        color: hsl(var(--pc-hue, 215) 80% 78%);
+        border-color: hsl(var(--pc-hue, 215) 40% 28%);
+    }
+    html.theme-auto .pd-divider { border-top-color: var(--line-2, #1d2940); }
+    html.theme-auto .pd-panel .vc-pd-filter-btn { color: var(--slate-600, #a7b6cc); }
+    html.theme-auto .pd-panel .vc-pd-filter-btn:hover {
+        background: var(--surface-4, #1a2740);
+        color: var(--ink, #e6edf7);
+    }
+    html.theme-auto .pd-panel .vc-pd-filter-btn.is-active {
+        background: var(--blue-600, #2563eb);
+        color: #ffffff;
+    }
 }

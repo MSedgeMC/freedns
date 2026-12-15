@@ -211,7 +211,7 @@ function vcs_logo(string $siteTitle = '', bool $asLink = true): string
 }
 
 /** Language links for the header menu and the footer, built from the site's own switcher. */
-function vcs_language_links(): string
+function vcs_language_links(bool $withSeparators = true): string
 {
     $links = '';
     if (function_exists('lang_switcher_html')) {
@@ -230,14 +230,25 @@ function vcs_language_links(): string
         }
     }
 
+    /*
+     * The footer shows the links on one line, so it needs the middle dots. The header menu is a
+     * vertical list: there every dot would become its own line (the server output has text nodes
+     * between the <a> elements), so the caller asks for the separator-free form.
+     */
+    if (!$withSeparators) {
+        $links = (string)preg_replace('/\s*&middot;\s*/', '', $links);
+    }
+
     $all = '<a href="' . h(vcs_url('language.php')) . '">'
         . vcs_t('更多语言', 'All languages') . '</a>';
 
-    return $links === '' ? $all : $links . ' &middot; ' . $all;
+    return $links === ''
+        ? $all
+        : $links . ($withSeparators ? ' &middot; ' : '') . $all;
 }
 
 /** Light / dark / system links, the current choice shown as plain text. */
-function vcs_theme_links(): string
+function vcs_theme_links(bool $withSeparators = true): string
 {
     $current = 'auto';
     if (function_exists('theme')) {
@@ -271,7 +282,8 @@ function vcs_theme_links(): string
         $parts[] = '<a href="' . h($href) . '">' . $label . '</a>';
     }
 
-    return implode(' &middot; ', $parts);
+    // Same reason as vcs_language_links(): the footer wants dots, the header menu is vertical.
+    return implode($withSeparators ? ' &middot; ' : '', $parts);
 }
 
 /**
@@ -453,10 +465,10 @@ function vcs_site_header(string $siteTitle): string
         . '<div class="site-actions">'
         . '<details class="site-lang"><summary aria-label="' . h($zh ? '语言' : 'Language') . '">'
         . vcs_icon('globe') . '<span>' . h($langLabel) . '</span></summary>'
-        . '<div class="site-lang-menu">' . vcs_language_links() . '</div></details>'
+        . '<div class="site-lang-menu">' . vcs_language_links(false) . '</div></details>'
         . '<details class="site-theme"><summary aria-label="' . h($zh ? '主题' : 'Theme') . '">'
         . vcs_icon($themeNow === 'dark' ? 'moon' : 'sun') . '<span>' . h($themeLabel) . '</span></summary>'
-        . '<div class="site-theme-menu">' . vcs_theme_links() . '</div></details>'
+        . '<div class="site-theme-menu">' . vcs_theme_links(false) . '</div></details>'
         . $account
         . '<a class="btn btn-primary btn-sm" href="' . h(vcs_url('account/register.php')) . '">'
         . h($zh ? '开始使用' : 'Get started') . '</a>'
@@ -858,6 +870,114 @@ function vcs_partner_dnshe(): string
 }
 
 /* ------------------------------------------------------------------ *
+ * 6c. Other registries, as cards                                      *
+ * ------------------------------------------------------------------ */
+
+/**
+ * One card in the "other registries" row.
+ *
+ * A fetched icon is used when one was stored for the platform; otherwise the initial tile keeps the
+ * same colour as the full directory, so a missing icon never leaves a hole in the row.
+ */
+function vcs_partner_card(array $partner, array $stats, array $mine, bool $canRate, bool $zh): string
+{
+    $key     = (string)($partner['key'] ?? '');
+    $name    = (string)($partner['name'] ?? '');
+    $url     = (string)($partner['url'] ?? '');
+    $desc    = partner_blurb($partner, $zh);
+    $repoUrl = partner_repo_url((string)($partner['repo'] ?? ''));
+    $open    = !empty($partner['open']);
+    $cost    = strtolower((string)($partner['cost'] ?? 'free'));
+    $costLabel = $cost === 'paid'
+        ? ($zh ? '收费' : 'Paid')
+        : ($cost === 'free' ? ($zh ? '免费' : 'Free') : ($zh ? '以对方页面为准' : 'See their site'));
+    $icon    = partner_icon_url($partner);
+    $slug    = 'p-' . $key;
+
+    $mark = $icon !== ''
+        ? '<span class="partner-mark partner-mark-logo" aria-hidden="true"><img src="' . h($icon)
+          . '" alt="" width="38" height="38" loading="lazy" decoding="async"></span>'
+        : '<span class="partner-mark" style="--pc-hue:' . partner_hue($partner) . '" aria-hidden="true">'
+          . h(partner_initial($partner)) . '</span>';
+
+    return '<article class="partner-card" id="' . h($slug) . '">'
+        . '<div class="partner-card-head">'
+        . $mark
+        . '<div class="partner-card-title"><h3><a href="' . h($url) . '" target="_blank"'
+        . ' rel="nofollow noopener noreferrer">' . h($name) . '</a></h3></div>'
+        . '<span class="partner-pill ' . ($open ? 'is-open' : 'is-closed') . '">'
+        . h($open ? ($zh ? '开放' : 'Open') : ($zh ? '暂停' : 'Closed')) . '</span>'
+        . '</div>'
+        . '<p class="partner-card-desc">' . h($desc) . '</p>'
+        . '<div class="partner-card-meta"><span>' . h($costLabel) . '</span>'
+        . ($repoUrl !== ''
+            ? '<span class="partner-dot">·</span><a href="' . h($repoUrl) . '" target="_blank"'
+              . ' rel="nofollow noopener noreferrer">GitHub</a>'
+            : '')
+        . '</div>'
+        . partner_rating_html($partner, $stats, $mine, $canRate, $zh)
+        . '<div class="partner-card-foot"><a class="partner-card-visit" href="' . h($url) . '"'
+        . ' target="_blank" rel="nofollow noopener noreferrer">'
+        . h($zh ? '访问平台' : 'Visit site') . ' &rarr;</a></div>'
+        . '</article>';
+}
+
+/**
+ * The home-page row: eight cards from partner_featured(), a link to the whole directory, and the
+ * rating script for a signed-in visitor. It sits under the DNSHE band on purpose - the band introduces
+ * the idea, the cards show the rest of the list.
+ */
+function vcs_partner_cards(): string
+{
+    if (!function_exists('partner_featured')) {
+        $path = (defined('FD_INC') ? FD_INC : __DIR__) . '/partners.php';
+        if (is_file($path)) {
+            require_once $path;
+        }
+    }
+    if (!function_exists('partner_featured')) {
+        return '';
+    }
+
+    $zh       = vcs_zh();
+    $featured = partner_featured();
+    if ($featured === []) {
+        return '';
+    }
+
+    $stats   = partner_rating_stats();
+    $user    = function_exists('current_user') ? current_user() : null;
+    $mine    = partner_rating_mine($user !== null ? (int)$user['id'] : null);
+    $canRate = $user !== null;
+
+    $cards = '';
+    foreach ($featured as $partner) {
+        $cards .= vcs_partner_card($partner, $stats, $mine, $canRate, $zh);
+    }
+
+    $total = count(partner_catalog());
+    $more  = vcs_url('partners.php');
+
+    return '<section class="section partner-featured" id="partners"><div class="container">'
+        . '<div class="section-head">'
+        . '<span class="kicker">' . h($zh ? '不止一个选择' : 'MORE THAN ONE OPTION') . '</span>'
+        . '<h2>' . h($zh ? '别处也能拿到名字。' : 'Other names, other registries.') . '</h2>'
+        . '<p>' . h($zh
+            ? '这些是独立运营的免费二级域名平台，我们觉得值得一看。评分来自 freedns.my 的登录用户，不代表官方背书。'
+            : 'Independent free-name services we think are worth a look. Scores come from signed-in freedns.my users, not from us.') . '</p>'
+        . '</div>'
+        . '<div class="partner-grid">' . $cards . '</div>'
+        . '<div class="partner-featured-more"><a class="btn btn-outline" href="' . h($more) . '">'
+        . h($zh ? '查看全部 ' . $total . ' 个平台' : 'See all ' . $total . ' platforms')
+        . ' &rarr;</a></div>'
+        . '<p class="partner-featured-note">' . h($zh
+            ? 'freedns.my 与这些平台没有隶属或合作关系；评分只代表用户个人看法，请自行阅读对方条款；图标归各平台所有。'
+            : 'freedns.my is not affiliated with these services. Scores are opinions, not endorsements; read their terms yourself. Platform icons belong to their respective owners.') . '</p>'
+        . partner_rating_assets($canRate, $zh)
+        . '</div></section>' . "\n";
+}
+
+/* ------------------------------------------------------------------ *
  * 7. FAQ                                                              *
  * ------------------------------------------------------------------ */
 
@@ -1056,6 +1176,8 @@ function vcs_landing(string $siteTitle): string
     }
 
     $out .= vcs_partner_dnshe() . "\n";
+    // Eight cards for other registries, under the DNSHE band. The full list lives on /partners.php.
+    $out .= vcs_partner_cards() . "\n";
     $out .= vcs_faq(6) . "\n";
     $out .= vcs_cta();
 

@@ -129,7 +129,7 @@ if ($tables !== []) {
 
 foreach (['zones', 'domains', 'records', 'change_requests', 'reserved_names', 'users', 'dns_records',
     'rate_limits', 'whois_cache', 'whois_queries', 'admins', 'settings', 'audit_log',
-    'login_attempts'] as $table) {
+    'login_attempts', 'partner_ratings'] as $table) {
     $exists = in_array($table, $tables, true);
     $note('table ' . $table, $exists, 'Run install.php (fresh install) or the matching upgrade file.');
     if ($exists) {
@@ -182,6 +182,7 @@ $requiredColumns = [
     'domain_checks'   => ['domain_id', 'ok', 'stored_count', 'live_count', 'missing', 'extra', 'error',
                           'checked_at', 'alert_hash'],
     'domain_access'   => ['domain_id', 'user_id', 'invited_by', 'created_at'],
+    'partner_ratings' => ['partner_key', 'partner_url', 'user_id', 'stars', 'created_at', 'updated_at'],
 ];
 
 /** Columns the newer releases added to existing tables (used by the repair button as well). */

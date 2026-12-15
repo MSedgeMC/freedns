@@ -53,7 +53,7 @@ function themes(): array
             'en' => 'Modern UI',
             'zh' => '现代界面',
             'file' => 'assets/theme-vc.css',
-            'extra' => ['assets/theme-vc-shell.css', 'assets/theme-vc-app.css', 'assets/theme-vc-site.css'],
+            'extra' => ['assets/theme-vc-shell.css', 'assets/theme-vc-app.css', 'assets/theme-vc-site.css', 'assets/partner-ratings.css'],
         ],
         /* The plain text interface: no stylesheet, no scripts - the old registry look. */
         'plain' => [

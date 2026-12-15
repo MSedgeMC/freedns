@@ -112,25 +112,77 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $introEn = trim((string)($_POST['partners_intro'] ?? ''));
         $introZh = trim((string)($_POST['partners_intro_zh'] ?? ''));
 
-        $changed = 0;
+        /*
+         * Everything is validated first and written only when the whole form is clean. A partial save
+         * after a validation error used to look like success while silently dropping the rows that did
+         * not parse, which is exactly the kind of quiet data loss this page is supposed to prevent.
+         */
+        $pending = [];
         if ((string)setting('partners_list', '') !== $newEn) {
-            set_setting('partners_list', $newEn);
-            $changed++;
+            $pending['partners_list'] = $newEn;
         }
         if ((string)setting('partners_list_zh', '') !== $newZh) {
-            set_setting('partners_list_zh', $newZh);
-            $changed++;
+            $pending['partners_list_zh'] = $newZh;
         }
         if ((string)setting('partners_intro', '') !== $introEn) {
-            set_setting('partners_intro', $introEn);
-            $changed++;
+            $pending['partners_intro'] = $introEn;
         }
         if ((string)setting('partners_intro_zh', '') !== $introZh) {
-            set_setting('partners_intro_zh', $introZh);
-            $changed++;
+            $pending['partners_intro_zh'] = $introZh;
         }
-        log_action('partners_save', 'settings', null, $changed . ' partner value(s) changed');
+
+        /*
+         * The home-page row. It is a plain list of addresses, one per line and in the order the cards
+         * should appear, so reordering is just moving a line. The empty string is meaningful: it turns
+         * the whole section off. Comment lines are kept in the box for the next person; the reader
+         * ignores them. An absent field means "leave this part alone", not "clear it".
+         */
+        if (array_key_exists('partners_featured', $_POST)) {
+            $featuredRaw   = (string)$_POST['partners_featured'];
+            $featuredLines = [];
+            $seenFeatured  = [];
+            $featuredCount = 0;
+            foreach (preg_split('/\r\n|\r|\n/', $featuredRaw) ?: [] as $line) {
+                $line = trim($line);
+                if ($line === '') {
+                    continue;
+                }
+                if (str_starts_with($line, '#')) {
+                    $featuredLines[] = $line;
+                    continue;
+                }
+                if (preg_match('#^https?://#i', $line) !== 1) {
+                    $errors[] = 'Featured row: "' . $line . '" is not a full http:// or https:// address.';
+                    continue;
+                }
+                if ($featuredCount >= 8) {
+                    $errors[] = 'Featured row: at most eight platforms can be shown on the home page.';
+                    break;
+                }
+                $featuredKey = partner_key($line);
+                if (isset($seenFeatured[$featuredKey])) {
+                    continue;
+                }
+                $seenFeatured[$featuredKey] = true;
+                $featuredLines[] = $line;
+                $featuredCount++;
+            }
+            $newFeatured = implode("\n", $featuredLines);
+            $oldFeatured = array_key_exists('partners_featured', settings_all())
+                ? (string)setting('partners_featured', '')
+                : null;
+            if ($oldFeatured !== $newFeatured) {
+                $pending['partners_featured'] = $newFeatured;
+            }
+        }
+
         if ($errors === []) {
+            $changed = 0;
+            foreach ($pending as $key => $value) {
+                set_setting((string)$key, (string)$value);
+                $changed++;
+            }
+            log_action('partners_save', 'settings', null, $changed . ' partner value(s) changed');
             flash($changed === 0 ? 'Nothing changed.' : 'Saved (' . $changed . ' value(s)).', 'ok');
             redirect('partners.php');
         }
@@ -165,14 +217,12 @@ foreach ($list as $rows) {
 $rowsEn = $rowsOf($list, $cats);
 
 /*
- * The Chinese list, for the second form and the second preview. partner_list() reads whichever language is
- * current (setting_lang), so the only honest way to see the Chinese list is to ask for it: switch to zh, read,
- * switch back. Same pattern the public page uses before it sends its mail, so there is one way of doing this in
- * the code base and not two.
+ * The Chinese list, for the second form and the second preview. It is read with partner_list_parse() from
+ * the raw partners_list_zh setting, not with partner_list(): the normal language fallback would hand back
+ * the English rows when the Chinese setting is empty, and the next save would copy English into the
+ * Chinese slot.
  */
-$previous = lang_switch('zh');
-$listZh   = partner_list();
-lang_switch($previous);
+$listZh   = partner_list_parse((string)setting('partners_list_zh', ''));
 $totalZh  = 0;
 foreach ($listZh as $rowsZh) {
     $totalZh += count($rowsZh);
@@ -185,6 +235,10 @@ foreach ($listZh as $key => $rows) {
         $differs = true;
     }
 }
+
+/* The full catalogue and the current home-page selection, for the featured editor below. */
+$catalog      = partner_catalog();
+$featuredUrls = partner_featured_urls();
 
 /** The cost column as the public page renders it. */
 $costText = static function (string $cost): string {
@@ -249,8 +303,8 @@ $formRows = static function (array $rows, array $cats, string $prefix, int $blan
 <?php endfor; ?>
 <?php };
 
-/** One read-only preview, used for both languages. */
-$preview = static function (array $rows, array $cats, string $langPrefix, bool $zhLabels) use ($costText): void { ?>
+/** One read-only preview of the hand-written entries, used for both languages. */
+$preview = static function (array $rows, array $cats, bool $zhLabels) use ($costText): void { ?>
 <?php if ($rows === []): ?>
 <p class="hint">Nothing yet.</p>
 <?php else: ?>
@@ -262,13 +316,9 @@ $preview = static function (array $rows, array $cats, string $langPrefix, bool $
   <tr>
     <th style="white-space:nowrap"><?= $zhLabels ? '服务' : 'Service' ?></th>
     <th><?= $zhLabels ? '一句话简介' : 'About' ?></th>
-    <th style="white-space:nowrap"><?= $zhLabels ? '详细页' : 'Entry page' ?></th>
+    <th style="white-space:nowrap"><?= $zhLabels ? '网址' : 'Address' ?></th>
   </tr>
-  <?php foreach ($byCat[$key] as $i => $r): ?>
-  <?php
-  // The r= number the public page will hand this entry: its position inside its own category.
-  $slug = $key . '-' . $i;
-  ?>
+  <?php foreach ($byCat[$key] as $r): ?>
   <tr>
     <td style="white-space:nowrap">
       <a href="<?= h($r['url']) ?>" rel="nofollow noopener" target="_blank"><strong><?= h($r['name']) ?></strong></a>
@@ -282,8 +332,7 @@ $preview = static function (array $rows, array $cats, string $langPrefix, bool $
       <div class="small"><?= $zhLabels ? '费用：' : 'Cost: ' ?><?= h($costText($r['cost'])) ?></div>
     </td>
     <td style="white-space:nowrap">
-      <a href="<?= h(url($langPrefix . 'partners.php?r=' . $slug)) ?>" target="_blank"><?= $zhLabels ? '打开' : 'open' ?> &rarr;</a>
-      <div class="small"><code>r=<?= h($slug) ?></code></div>
+      <a href="<?= h($r['url']) ?>" rel="nofollow noopener noreferrer" target="_blank"><?= $zhLabels ? '打开' : 'open' ?> &rarr;</a>
     </td>
   </tr>
   <?php endforeach; ?>
@@ -296,16 +345,17 @@ page_header('Other registries');
 ?>
 <p>
 The public page is <a href="<?= h(url('partners.php')) ?>">/partners.php</a> (Chinese:
-<code>/zh/partners.php</code>). It shows the service on the left and a line about it on the right, grouped by
-category; clicking a name opens that entry's own page with the full description and the outbound link. It shows a
-disclaimer that these services are not affiliated with the registry, and every outbound link carries
-<code>nofollow</code>.
+<code>/zh/partners.php</code>). It is a card directory: the built-in catalogue in
+<code>inc/partners-data.php</code> plus the hand-written entries below, with a search box, a status filter
+and the 1-5 star rating widget. A card's name opens the platform's own site. The home page shows the
+eight addresses in the featured box above.
 </p>
 <div class="msg <?= $total === 0 ? 'error' : 'ok' ?>">
-  English list: <?= $total === 0 ? 'no entry parses yet - the public page says the list is being put together.'
-                                : $total . ' entry/entries.' ?>
-  &middot; Chinese list: <?= $totalZh === 0 ? 'empty, so Chinese readers get the English one.'
-                                            : $totalZh . ' entry/entries.' ?>
+  English hand-written list: <?= $total === 0 ? 'no entry parses yet - the built-in catalogue is still shown.'
+                                                   : $total . ' entry/entries.' ?>
+  &middot; Chinese hand-written list: <?= $totalZh === 0 ? 'empty, so Chinese readers get the English entries.'
+                                                          : $totalZh . ' entry/entries.' ?>
+  &middot; Built-in catalogue: <?= count($catalog) ?> entries after merging.
 </div>
 
 <?= error_list($errors) ?>
@@ -314,6 +364,89 @@ disclaimer that these services are not affiliated with the registry, and every o
 <form method="post" action="partners.php">
 <?= csrf_field() ?>
 <input type="hidden" name="action" value="save">
+
+<h2>Homepage featured (max 8)</h2>
+<p class="hint">
+  These are the cards shown under the DNSHE band on the home page. One address per line, in the order the
+  cards should appear; a line starting with <code>#</code> is a comment. Leave the box empty to hide the
+  whole section. More than eight lines is refused. The ratings are collected automatically and do not
+  need a column here.
+</p>
+<textarea id="partners_featured" name="partners_featured" rows="10"
+          style="width:100%;max-width:760px;font-family:ui-monospace,Consolas,monospace"><?= h(implode("\n", $featuredUrls)) ?></textarea>
+<p class="hint">
+  <?= count($featuredUrls) === 0
+      ? 'Currently off: the home page shows no platform cards.'
+      : count($featuredUrls) . ' card(s) selected.' ?>
+  &middot; <button type="button" id="pf-clear">Clear all</button>
+</p>
+
+<details>
+  <summary>Pick from the catalogue (<?= count($catalog) ?> entries)</summary>
+  <p class="hint">Filter by name or address, then press <em>Add</em>; the address is appended to the box above.
+    A platform added to the list below appears in this catalogue after the next save.</p>
+  <p><input type="search" id="pf-search" placeholder="Filter the catalogue…" style="width:100%;max-width:420px"></p>
+  <table id="pf-table">
+    <tr><th>Platform</th><th>Status</th><th></th></tr>
+    <?php foreach ($catalog as $catKey => $catRow): ?>
+    <tr data-name="<?= h(strtolower((string)$catRow['name'] . ' ' . (string)$catRow['url'])) ?>">
+      <td>
+        <strong><?= h((string)$catRow['name']) ?></strong>
+        <div class="small"><code><?= h((string)$catRow['url']) ?></code></div>
+      </td>
+      <td><?= !empty($catRow['open']) ? 'open' : 'closed' ?></td>
+      <td><button type="button" class="pf-add" data-url="<?= h((string)$catRow['url']) ?>">Add</button></td>
+    </tr>
+    <?php endforeach; ?>
+  </table>
+</details>
+
+<script>
+(function () {
+  var box = document.getElementById('partners_featured');
+  var search = document.getElementById('pf-search');
+  var clear = document.getElementById('pf-clear');
+  if (!box) { return; }
+
+  function lines() {
+    return box.value.split(/\r?\n/).map(function (line) { return line.trim(); }).filter(Boolean);
+  }
+
+  var adders = document.querySelectorAll('.pf-add');
+  for (var i = 0; i < adders.length; i++) {
+    adders[i].addEventListener('click', function () {
+      var url = this.getAttribute('data-url');
+      var current = lines();
+      for (var j = 0; j < current.length; j++) {
+        if (current[j].toLowerCase() === url.toLowerCase()) { return; }
+      }
+      if (current.length >= 8) {
+        alert('At most eight cards can be shown on the home page.');
+        return;
+      }
+      current.push(url);
+      box.value = current.join('\n');
+      box.focus();
+    });
+  }
+
+  if (clear) {
+    clear.addEventListener('click', function () {
+      if (confirm('Remove all featured cards?')) { box.value = ''; }
+    });
+  }
+
+  if (search) {
+    search.addEventListener('input', function () {
+      var q = search.value.trim().toLowerCase();
+      var rows = document.querySelectorAll('#pf-table tr[data-name]');
+      for (var k = 0; k < rows.length; k++) {
+        rows[k].hidden = q !== '' && (rows[k].getAttribute('data-name') || '').indexOf(q) === -1;
+      }
+    });
+  }
+}());
+</script>
 
 <h2>The list (English)</h2>
 <p class="hint">One field per box, exactly like the application form on the public page. Fill an empty row at the
@@ -344,28 +477,26 @@ turned into a space when saved, because the stored format uses <code>|</code> be
 <p><input type="submit" value="Save"></p>
 </form>
 
-<h2>What the page will show</h2>
-<p class="hint">Laid out exactly like the public page: the service on the left, a line about it on the right. The
-last column opens that entry's own page - the one a visitor gets when they click a name.</p>
+<h2>What the hand-written entries look like</h2>
+<p class="hint">The public page merges these rows into the built-in catalogue and shows both as cards. This is a
+plain preview of the rows that come from this page; the built-in platforms are not repeated here.</p>
 <h3>English readers</h3>
-<?php $preview($rowsEn, $cats, '', false); ?>
+<?php $preview($rowsEn, $cats, false); ?>
 
 <h3>Chinese readers</h3>
 <?php if ($totalZh === 0): ?>
-<p class="hint">The Chinese list is empty, so <code>/zh/partners.php</code> falls back to the English list above.
+<p class="hint">The Chinese list is empty, so <code>/zh/partners.php</code> falls back to the English entries above.
 Fill the Chinese rows if you want a translated one.</p>
 <?php else: ?>
 <p class="hint"><?= $totalZh ?> entry/entries<?= $differs
     ? ' - careful: this list does not hold the same number of entries per category as the English one, so the two '
       . 'pages differ.'
       : ' - same shape as the English list above.' ?></p>
-<?php $preview($rowsZh, $cats, 'zh/', true); ?>
+<?php $preview($rowsZh, $cats, true); ?>
 <?php endif; ?>
 
-<p class="hint">Reminder: reordering or deleting a row shifts the <code>r=</code> numbers of the entries after it
-inside the same category, so a link that a visitor bookmarked may then point at a different service. That is
-harmless - the page always resolves an entry or falls back to the list - but it is worth knowing before a big
-reshuffle.</p>
+<p class="hint">Reminder: a rating belongs to the platform's address, not to its row in this table, so renaming or
+moving an entry keeps its scores. Changing the address itself starts a new rating record.</p>
 <p class="hint">Applications to be listed arrive by mail (the address on the Maintenance page as
 <code>notify_admin_email</code>); nothing is stored in the database.</p>
 <?php

@@ -105,7 +105,7 @@ body.theme-vc .site-lang-menu,body.theme-vc .site-theme-menu{position:absolute;r
 body.theme-vc .site-lang[open] .site-lang-menu,body.theme-vc .site-theme[open] .site-theme-menu{display:block}
 body.theme-vc .site-lang-menu a,body.theme-vc .site-theme-menu a{display:block;padding:3px 4px;border-radius:4px;color:var(--slate-600);text-decoration:none}
 body.theme-vc .site-lang-menu a:hover,body.theme-vc .site-theme-menu a:hover{background:var(--surface-4);color:var(--ink);text-decoration:none}
-body.theme-vc .site-lang-menu strong,body.theme-vc .site-theme-menu strong{color:var(--ink);font-weight:700}
+body.theme-vc .site-lang-menu strong,body.theme-vc .site-theme-menu strong{color:var(--ink);font-weight:700;display:block;padding:3px 4px;border-radius:4px}
 body.theme-vc .site-menu{position:relative;display:none;flex:none}
 body.theme-vc .site-menu>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:5px;color:var(--slate-600);font-size:13.5px;font-weight:600}
 body.theme-vc .site-menu>summary::-webkit-details-marker{display:none}

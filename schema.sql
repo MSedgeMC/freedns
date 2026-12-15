@@ -401,3 +401,19 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   KEY idx_attempt_ip_time (ip, created_at),
   KEY idx_attempt_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Star ratings for the other platforms shown on the home page and in /partners.php.
+-- One row per user and platform; changing a score updates the same row.
+CREATE TABLE IF NOT EXISTS partner_ratings (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  partner_key CHAR(40)         NOT NULL,
+  partner_url VARCHAR(190)     NOT NULL,
+  user_id     INT UNSIGNED     NOT NULL,
+  stars       TINYINT UNSIGNED NOT NULL,
+  created_at  DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uniq_partner_user (partner_key, user_id),
+  KEY idx_partner_rating (partner_key),
+  KEY idx_partner_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -2,72 +2,25 @@
 declare(strict_types=1);
 
 /**
- * freedns.my - other registries we are happy to point at.
+ * freedns.my - the directory of other free-name platforms.
  *
- * Layout: the list is a two-column table, the way sitemap.php shows its links - the registry on the left, a
- * one-line note about it on the right. Clicking a name opens a detail view on this same page (?r=category-index),
- * which carries the full description, the limits, the cost and the outbound link to the service itself. The
- * detail lives here rather than in its own file on purpose: a new file would need six language wrappers, and the
- * whole page already knows the language.
+ * The cards are built from partner_catalog(): the built-in list in inc/partners-data.php, the entries an
+ * operator added in the back office, and any address that is only used in the featured setting. Each
+ * card carries the same 1-5 star widget as the home page; the score itself is stored per user and per
+ * platform key, so a rename in the back office does not throw the ratings away.
  *
- * The registry is not the only place to get a name, and pretending otherwise would waste everybody's time. The
- * list is written by hand in the back office (Back office -> Other registries), one partner per line:
- *
- *     category | name | url | one line about it | limits | free or paid
- *
- * Categories: free2ld (a free second level domain), dns (DNS hosting), ddns (dynamic DNS), paid (a commercial
- * registrar). The registry is not affiliated with any of them: the disclaimer below says so, and it is the whole
- * point of the page.
- *
- * An application to be listed is a form here, but it is not stored: it is mailed to the registry, which answers
- * by hand. That keeps the feature free of any new table.
+ * The application form at the bottom is unchanged in spirit: it is not stored in a table, it is mailed
+ * to the registry. A listing is free and no link back is required.
  */
 
 require __DIR__ . '/inc/bootstrap.php';
-// The reader is shared with the back office page, so only one copy of the parsing rules exists.
 require_once __DIR__ . '/inc/partners.php';
 
-/*
- * These three must be set before anything is printed. They were lost once when partner_list() was moved into
- * inc/partners.php: $zh became null, so every Chinese branch fell through to English, and $errors became null,
- * so error_list() threw a TypeError and cut the page off in the middle. Both symptoms, one cause.
- */
-$zh     = function_exists('lang') && is_zh();
+$zh     = function_exists('is_zh') && is_zh();
 $errors = [];
 $done   = '';
 
-$list   = partner_list();
-$cats   = partner_categories();
-$total  = 0;
-foreach ($list as $rows) {
-    $total += count($rows);
-}
-
-/** How the cost column reads, in the reader's language. */
-$costText = static function (string $cost) use ($zh): string {
-    if ($cost === 'free') {
-        return $zh ? '免费' : 'free';
-    }
-    if ($cost === 'paid') {
-        return $zh ? '收费' : 'paid';
-    }
-
-    return $zh ? '以对方页面为准' : 'see their site';
-};
-
-/*
- * The detail view. A slug is "category-index" (free2ld-0), which is stable as long as the list order is not
- * shuffled; anything that does not resolve is ignored and the visitor simply gets the list.
- */
-$wanted = strtolower(trim((string)($_GET['r'] ?? '')));
-$detail = null;
-if ($wanted !== '' && preg_match('/^([a-z0-9]+)-(\d{1,3})$/', $wanted, $m) === 1
-    && array_key_exists($m[1], $cats) && isset($list[$m[1]][(int)$m[2]])) {
-    $detail = ['key' => $m[1], 'index' => (int)$m[2], 'row' => $list[$m[1]][(int)$m[2]]];
-    $detail['slug'] = $m[1] . '-' . $m[2];
-}
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     csrf_verify();
 
     $name  = trim((string)($_POST['name'] ?? ''));
@@ -115,138 +68,171 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+$catalog = partner_catalog();
+$total   = count($catalog);
+$stats   = partner_rating_stats();
+$user    = function_exists('current_user') ? current_user() : null;
+$mine    = partner_rating_mine($user !== null ? (int)$user['id'] : null);
+$canRate = $user !== null;
+
+$intro = trim((string)setting_lang('partners_intro'));
+if ($intro === '') {
+    $intro = $zh
+        ? 'freedns.my 不是唯一的选择，我们也不打算假装是。下面是独立运营的免费二级域名平台，按名称排列；点开名字会直接到对方网站。评分来自已登录用户，仅供参考。'
+        : 'freedns.my is not the only place to get a name, and it would be dishonest to pretend otherwise. '
+          . 'Below are independently run free-name services; the name opens their site. Scores come from '
+          . 'signed-in users and are a reference, not a promise.';
+}
+
+/*
+ * Two stylesheets: the directory layout, and the rating widget. Under the vc interface the widget is
+ * already part of theme_head(); every other interface needs it attached here, before page_header().
+ */
+$GLOBALS['FD_EXTRA_CSS'][] = 'assets/partners.css';
+if (!function_exists('theme_active') || theme_active() !== 'vc') {
+    $GLOBALS['FD_EXTRA_CSS'][] = 'assets/partner-ratings.css';
+}
+
+// The application form at the bottom needs a CSRF token, and a token needs a session before the first
+// byte of output. This page is a form page, so starting one here is expected (the informational pages
+// still never set a cookie).
+fd_start_session();
+
 page_header($zh ? '其它免费域名平台' : 'Other registries');
 ?>
-<p><?= $zh
-    ? 'freedns.my 不是唯一的选择，我们也不打算假装是。下面是注册局认可、值得一看的其它平台，按用途分类；'
-      . '左边是平台，右边是一句话说明，<strong>点平台名可以看到详细介绍与跳转链接</strong>。'
-    : 'freedns.my is not the only place to get a name, and it would be dishonest to pretend otherwise. Below are '
-      . 'other services the registry is happy to point at, grouped by what they are for: the service on the left, '
-      . 'a line about it on the right, and <strong>clicking a name opens the full entry with the link</strong>.' ?></p>
+<div class="pd-page">
+  <p><?= h($intro) ?></p>
 
-<div class="msg info"><?= $zh
-    ? '免责声明：这些平台与 freedns.my <strong>没有隶属或合作关系</strong>。我们在收录时会看一眼，但不对它们的稳定性、政策、数据处置或收费作出任何担保。请自行阅读对方的条款，不要把我们当作它们的客服。'
-    : 'Disclaimer: these services are <strong>not affiliated with freedns.my</strong>. A listing means we looked '
-      . 'at them once; it is not a guarantee of their uptime, policies, handling of your data or prices. Read '
-      . 'their terms yourself, and please do not ask us to act as their support desk.' ?></div>
+  <div class="msg info"><?= $zh
+      ? '免责声明：这些平台与 freedns.my <strong>没有隶属或合作关系</strong>。收录只代表我们看过一眼，不对其稳定性、政策、数据处理或收费作任何担保。请自行阅读对方条款，也不要把我们当成它们的客服；平台图标归各平台所有。'
+      : 'Disclaimer: these services are <strong>not affiliated with freedns.my</strong>. A listing means we looked '
+        . 'at them once; it is not a guarantee of their uptime, policies, handling of your data or prices. Read '
+        . 'their terms yourself, and please do not ask us to act as their support desk. Platform icons belong to '
+        . 'their respective owners.' ?></div>
 
-<?php if ($detail !== null): /* ------------------------------------------- one entry, in full */ ?>
-<?php $row = $detail['row']; ?>
-<h2><?= h($row['name']) ?></h2>
-<table>
-  <tr>
-    <th style="white-space:nowrap"><?= $zh ? '分类' : 'Category' ?></th>
-    <td><a href="<?= h(url('partners.php')) ?>#<?= h($detail['key']) ?>"><?= h($zh
-        ? $cats[$detail['key']][1] : $cats[$detail['key']][0]) ?></a></td>
-  </tr>
-  <tr>
-    <th style="white-space:nowrap"><?= $zh ? '介绍' : 'About' ?></th>
-    <td><?= h($row['note']) ?></td>
-  </tr>
-  <?php if ($row['limits'] !== ''): ?>
-  <tr>
-    <th style="white-space:nowrap"><?= $zh ? '限制' : 'Limits' ?></th>
-    <td><?= h($row['limits']) ?></td>
-  </tr>
-  <?php endif; ?>
-  <tr>
-    <th style="white-space:nowrap"><?= $zh ? '费用' : 'Cost' ?></th>
-    <td><?= h($costText($row['cost'])) ?></td>
-  </tr>
-  <tr>
-    <th style="white-space:nowrap"><?= $zh ? '跳转链接' : 'Link' ?></th>
-    <td>
-      <a href="<?= h($row['url']) ?>" target="_blank" rel="nofollow noopener"><strong><?= h($row['url']) ?></strong></a>
-      <div class="small"><?= $zh
-          ? '在新窗口打开，带 nofollow；对方与本站无隶属关系。'
-          : 'Opens in a new window, carries nofollow; the service is not affiliated with this site.' ?></div>
-    </td>
-  </tr>
-</table>
-<p>
-  <a href="<?= h(url('partners.php')) ?>">&larr; <?= $zh ? '返回平台列表' : 'Back to the list' ?></a>
-  <?php
-  // The neighbours in the same category, so the reader keeps browsing instead of going back every time.
-  $siblings = [];
-  foreach ($list[$detail['key']] as $i => $r) {
-      if ($i !== $detail['index']) {
-          $siblings[] = ['i' => $i, 'row' => $r];
-      }
-  }
-  if ($siblings !== []): ?>
-  &middot; <?= $zh ? '同类还有：' : 'Also in this category: ' ?>
-  <?php foreach ($siblings as $n => $s): ?><?= $n > 0 ? ' &middot; ' : '' ?><a href="<?= h(url(
-      'partners.php?r=' . $detail['key'] . '-' . $s['i'])) ?>"><?= h($s['row']['name']) ?></a><?php endforeach; ?>
-  <?php endif; ?>
-</p>
-<?php endif; ?>
+  <div class="pd-panel">
+    <div class="pd-search-wrap">
+      <input type="search" id="pd-search" class="pd-search" autocomplete="off"
+             placeholder="<?= h($zh ? '搜索平台名称或网址…' : 'Search a platform or address…') ?>"
+             aria-label="<?= h($zh ? '搜索平台' : 'Search platforms') ?>">
+      <span class="pd-kbd">/</span>
+    </div>
+    <div class="vc-pd-filters" role="group" aria-label="<?= h($zh ? '筛选平台' : 'Filter platforms') ?>">
+      <button type="button" class="vc-pd-filter-btn is-active" data-filter="all"><?= $zh ? '全部' : 'All' ?></button>
+      <button type="button" class="vc-pd-filter-btn" data-filter="open"><?= $zh ? '开放注册' : 'Open' ?></button>
+      <button type="button" class="vc-pd-filter-btn" data-filter="github">GitHub</button>
+    </div>
+  </div>
 
-<?php if ($total === 0): ?>
-<p class="hint"><?= $zh
-    ? '名单还在整理中，目前没有公开的推荐条目。你可以在下方申请上榜。'
-    : 'The list is still being put together, so nothing is published yet. You can apply to be listed below.' ?></p>
-<?php else: ?>
-<?php foreach ($cats as $key => $label): ?>
-<?php if ($list[$key] === []) { continue; } ?>
-<h2 id="<?= h($key) ?>"><?= h($zh ? $label[1] : $label[0]) ?></h2>
-<table>
-  <?php foreach ($list[$key] as $i => $row): ?>
-  <tr>
-    <td style="white-space:nowrap"><a href="<?= h(url('partners.php?r=' . $key . '-' . $i)) ?>"><strong><?= h(
-        $row['name']) ?></strong></a></td>
-    <td>
-      <?= h($row['note']) ?>
-      <?php if ($row['limits'] !== ''): ?>
-      <div class="small"><?= $zh ? '限制：' : 'Limits: ' ?><?= h($row['limits']) ?></div>
+  <div class="pd-collection-head">
+    <div>
+      <h2><?= $zh ? '全部平台' : 'All platforms' ?></h2>
+      <p class="pd-showing" id="pd-count"><?= $zh
+          ? '共 ' . $total . ' 个平台'
+          : $total . ' platform' . ($total === 1 ? '' : 's') ?></p>
+    </div>
+  </div>
+
+  <div class="pd-grid" id="pd-grid">
+    <?php foreach ($catalog as $partner): ?>
+    <?php
+    $key     = (string)$partner['key'];
+    $name    = (string)$partner['name'];
+    $url     = (string)$partner['url'];
+    $desc    = partner_blurb($partner, $zh);
+    $repoUrl = partner_repo_url((string)($partner['repo'] ?? ''));
+    $open    = !empty($partner['open']);
+    $cost    = strtolower((string)($partner['cost'] ?? 'free'));
+    $costLabel = $cost === 'paid'
+        ? ($zh ? '收费' : 'Paid')
+        : ($cost === 'free' ? ($zh ? '免费' : 'Free') : ($zh ? '以对方页面为准' : 'See their site'));
+    $limits  = trim((string)($partner['limits'] ?? ''));
+    $icon    = partner_icon_url($partner);
+    $iconMark = $icon !== ''
+        ? '<span class="pd-icon"><img src="' . h($icon) . '" alt="" width="30" height="30"'
+          . ' loading="lazy" decoding="async"></span>'
+        : '<span class="pd-icon pd-icon-letter" style="--pc-hue:' . partner_hue($partner) . '" aria-hidden="true">'
+          . h(partner_initial($partner)) . '</span>';
+    $search  = strtolower($name . ' ' . $url . ' ' . $desc . ' ' . (string)($partner['repo'] ?? ''));
+    ?>
+    <article class="pd-card" id="p-<?= h($key) ?>" data-name="<?= h($search) ?>"
+             data-open="<?= $open ? '1' : '0' ?>" data-github="<?= $repoUrl !== '' ? '1' : '0' ?>">
+      <div class="pd-card-top">
+        <?= $iconMark ?>
+        <a class="pd-name" href="<?= h($url) ?>" target="_blank" rel="nofollow noopener noreferrer"><?= h($name) ?>
+          <span class="pd-arrow" aria-hidden="true">↗</span></a>
+        <span class="pd-pill <?= $open ? 'pd-pill-on' : 'pd-pill-off' ?>"><?= h($open
+            ? ($zh ? '开放' : 'Open')
+            : ($zh ? '暂停' : 'Closed')) ?></span>
+      </div>
+      <p class="pd-desc"><?= h($desc) ?></p>
+      <div class="pd-divider"></div>
+      <?php if ($repoUrl !== ''): ?>
+      <div class="pd-repo"><?= $zh ? '注册仓库' : 'Registration repo' ?>:
+        <a href="<?= h($repoUrl) ?>" target="_blank" rel="nofollow noopener noreferrer"><?= h((string)$partner['repo']) ?></a>
+      </div>
+      <?php else: ?>
+      <div class="pd-repo pd-none"><?= $zh ? '没有公开的注册仓库' : 'No public registration repo' ?></div>
       <?php endif; ?>
-      <div class="small"><?= $zh ? '费用：' : 'Cost: ' ?><?= h($costText($row['cost'])) ?>
-        &middot; <a href="<?= h(url('partners.php?r=' . $key . '-' . $i)) ?>"><?= $zh ? '看详细介绍与链接'
-        : 'full entry and link' ?></a></div>
-    </td>
-  </tr>
-  <?php endforeach; ?>
-</table>
-<?php endforeach; ?>
-<p class="hint"><?= $zh
-    ? '跳转链接都在条目页里，且一律带 nofollow：本站不为它们传递权重，也不借此换取排名。'
-    : 'The outbound links live in the entry pages and every one of them carries nofollow: the site passes no '
-      . 'ranking to them, and no place on this list is sold for one.' ?></p>
-<?php endif; ?>
+      <?php if ($limits !== ''): ?>
+      <div class="pd-repo"><?= $zh ? '限制' : 'Limits' ?>: <?= h($limits) ?></div>
+      <?php endif; ?>
+      <div class="pd-rating"><?= partner_rating_html($partner, $stats, $mine, $canRate, $zh) ?></div>
+      <div class="pd-chips">
+        <span class="pd-chip"><?= h($costLabel) ?></span>
+        <?php if ($repoUrl !== ''): ?><span class="pd-chip">GitHub</span><?php endif; ?>
+        <?php if (!$open): ?><span class="pd-chip"><?= $zh ? '暂停注册' : 'Closed' ?></span><?php endif; ?>
+      </div>
+      <a class="pd-open" href="<?= h($url) ?>" target="_blank" rel="nofollow noopener noreferrer"><?= $zh
+          ? '访问该平台 →' : 'Visit the platform →' ?></a>
+    </article>
+    <?php endforeach; ?>
+  </div>
 
-<h2><?= $zh ? '希望上榜？' : 'Would you like to be listed?' ?></h2>
-<p><?= $zh
-    ? '免费，不要求互链。条件很简单：与域名、DNS 或主机相关，内容合法，不做弹窗与追踪，并且真的能用。'
-    : 'It costs nothing and no link back is required. The conditions are short: related to domains, DNS or '
-      . 'hosting, lawful, free of pop-ups and tracking, and actually working.' ?></p>
-<?php if ($done !== ''): ?><div class="msg ok"><?= h($done) ?></div><?php endif; ?>
-<?= error_list($errors) ?>
-<form method="post" action="<?= h(url('partners.php')) ?>">
-<?= csrf_field() ?>
-<label for="category"><?= $zh ? '分类' : 'Category' ?></label>
-<select id="category" name="category">
-  <?php foreach ($cats as $key => $label): ?>
-  <option value="<?= h($key) ?>"><?= h($zh ? $label[1] : $label[0]) ?></option>
-  <?php endforeach; ?>
-</select>
-<label for="name"><?= $zh ? '名称' : 'Name' ?></label>
-<input type="text" id="name" name="name" maxlength="80">
-<label for="url"><?= $zh ? '网址' : 'Address' ?></label>
-<input type="text" id="url" name="url" maxlength="190" placeholder="https://">
-<label for="note"><?= $zh ? '一句话介绍' : 'One line about it' ?></label>
-<input type="text" id="note" name="note" maxlength="190">
-<label for="email"><?= $zh ? '你的联系邮箱' : 'Your contact address' ?></label>
-<input type="text" id="email" name="email" maxlength="190">
-<p class="hint"><?= $zh
-    ? '申请不会存进数据库，而是直接发到注册局的邮箱，由人工回复与上架。'
-    : 'The request is not stored in a database: it is mailed to the registry, which answers by hand and adds the '
-      . 'entry.' ?></p>
-<p><input type="submit" value="<?= $zh ? '申请上榜' : 'Ask to be listed' ?>"></p>
-</form>
+  <p class="pd-showing" id="pd-none" hidden><?= $zh ? '没有匹配的平台。' : 'No platform matches that search.' ?></p>
 
-<h2><?= $zh ? '也看看' : 'Also worth a look' ?></h2>
-<ul>
-  <li><a href="<?= h(url('doc.php')) ?>"><?= $zh ? '使用文档' : 'Documentation' ?></a></li>
-  <li><a href="<?= h(url('about.php')) ?>"><?= $zh ? '关于我们与资金公开' : 'About us, and the money' ?></a></li>
-</ul>
+  <h2><?= $zh ? '希望上榜？' : 'Would you like to be listed?' ?></h2>
+  <p><?= $zh
+      ? '免费，不要求互链。条件很简单：与域名、DNS 或主机相关，内容合法，不弹窗、不追踪，而且真的能用。'
+      : 'It costs nothing and no link back is required. The conditions are short: related to domains, DNS or '
+        . 'hosting, lawful, free of pop-ups and tracking, and actually working.' ?></p>
+
+  <?php if ($done !== ''): ?><div class="msg ok"><?= h($done) ?></div><?php endif; ?>
+  <?= error_list($errors) ?>
+
+  <form method="post" action="<?= h(url('partners.php')) ?>">
+    <?= csrf_field() ?>
+    <label for="category"><?= $zh ? '分类' : 'Category' ?></label>
+    <select id="category" name="category">
+      <?php foreach (partner_categories() as $key => $label): ?>
+      <option value="<?= h($key) ?>"><?= h($zh ? $label[1] : $label[0]) ?></option>
+      <?php endforeach; ?>
+    </select>
+    <label for="name"><?= $zh ? '名称' : 'Name' ?></label>
+    <input type="text" id="name" name="name" maxlength="80">
+    <label for="url"><?= $zh ? '网址' : 'Address' ?></label>
+    <input type="text" id="url" name="url" maxlength="190" placeholder="https://">
+    <label for="note"><?= $zh ? '一句话介绍' : 'One line about it' ?></label>
+    <input type="text" id="note" name="note" maxlength="190">
+    <label for="email"><?= $zh ? '你的联系邮箱' : 'Your contact address' ?></label>
+    <input type="text" id="email" name="email" maxlength="190">
+    <p class="hint"><?= $zh
+        ? '申请不会存进数据库，而是直接发到注册局的邮箱，由人工回复与上架。'
+        : 'The request is not stored in a database: it is mailed to the registry, which answers by hand and '
+          . 'adds the entry.' ?></p>
+    <p><input type="submit" value="<?= $zh ? '申请上榜' : 'Ask to be listed' ?>"></p>
+  </form>
+
+  <p class="pd-note"><?= $zh
+      ? '评分是登录用户的个人看法，不代表 freedns.my 的推荐或担保；每个平台每人一条，可随时修改。'
+      : 'Scores are signed-in users’ opinions, not a recommendation or a guarantee by freedns.my. One rating '
+        . 'per person per platform, and it can be changed at any time.' ?></p>
+</div>
+<?php
+$jsPath = (defined('FD_ROOT') ? FD_ROOT : __DIR__) . '/assets/partners.js';
+$jsUrl  = app_base_url() . '/assets/partners.js' . (is_file($jsPath) ? '?v=' . (int)filemtime($jsPath) : '');
+?>
+<script src="<?= h($jsUrl) ?>" defer></script>
+<?= partner_rating_assets($canRate, $zh) ?>
 <?php
 page_footer();
