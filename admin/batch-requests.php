@@ -132,7 +132,7 @@ page_header($L('Name submissions', '域名提交'));
 
 <div class="msg <?= $pending > 0 ? 'info' : 'ok' ?>">
   <?= h($L($pending . ' submission(s) waiting for review.', '待审核：' . $pending . ' 条。')) ?>
-  &middot; <a href="<?= h(url('admin/names.php')) ?>"><?= h($L('Open the public form', '打开发布页')) ?></a>
+  &middot; <a href="<?= h(url('names.php')) ?>"><?= h($L('Open the public form', '打开发布页')) ?></a>
 </div>
 
 <?= error_list($errors) ?>
