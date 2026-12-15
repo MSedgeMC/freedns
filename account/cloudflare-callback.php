@@ -64,6 +64,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
         $result = cfl_callback();
         if (empty($result['ok'])) {
             $error = (string)($result['error'] ?? 'Unknown error.');
+            log_action('cloudflare_failed', 'user', null, 'callback: ' . $error);
         } else {
             $identity = cfl_identity((array)$result['profile']);
             if (($result['mode'] ?? 'login') === 'link' && (int)($result['link'] ?? 0) > 0) {
@@ -79,6 +80,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
                         redirect(url('account/cloudflare-callback.php'));
                     }
                     $error = $bind['error'];
+                    log_action('cloudflare_link_failed', 'user', $target, $error);
                 }
             } else {
                 $login = cfl_login($identity);
@@ -92,6 +94,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
                     redirect(url('account/index.php'));
                 }
                 $error = (string)($login['error'] ?? 'Unknown error.');
+                log_action('cloudflare_login_failed', 'user', null, $error);
             }
         }
     }
