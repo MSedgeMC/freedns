@@ -4,9 +4,9 @@ declare(strict_types=1);
 /**
  * freedns.my - mail settings and test message.
  *
- * The registry sends mail when a request is decided and when a record change is reviewed.
- * Two transports are supported: a plain socket SMTP client (recommended, no server mail
- * service needed) and the PHP mail() function.
+ * Transactional mail goes through the local BillionMail as @nic.freedns.my; management mail uses
+ * the existing Aliyun SMTP as @freedns.my. Each stream can use SMTP, and the old PHP mail()
+ * transport remains available for management.
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
@@ -250,13 +250,14 @@ Ask your provider for the exact host, port and encryption.
 
 <label for="smtp_user">Mailbox (user name)</label>
 <input type="text" id="smtp_user" name="smtp_user" maxlength="190"
-       value="<?= h($settings['user']) ?>" placeholder="hostmaster@freedns.my">
-<p class="hint">Usually the complete e-mail address.</p>
+       value="<?= h((string)setting('smtp_user', '')) ?>" placeholder="hostmaster@freedns.my">
+<p class="hint">Slot 1 of the Aliyun mailboxes. The other slots (including the support mailbox used first)
+are edited on the <a href="mail-accounts.php">sending mailboxes</a> page.</p>
 
 <label for="smtp_pass">Password / authorisation code</label>
 <input type="password" id="smtp_pass" name="smtp_pass" maxlength="190" value="" autocomplete="new-password">
 <p class="hint">
-<?= $settings['pass'] === ''
+<?= (string)setting('smtp_pass', '') === ''
     ? 'No password is stored yet.'
     : 'A password is stored. Leave this field empty to keep it, or type a new one to replace it.' ?>
 Most providers require a separate "client password" or "authorisation code" instead of the web password.

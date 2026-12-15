@@ -4,10 +4,10 @@ declare(strict_types=1);
 /**
  * freedns.my - back office: the sending mailboxes.
  *
- * Up to nine SMTP logins on the same provider, used in rotation: noreply, noreply2 … noreply9 and
- * support @freedns.my.
- * A provider throttles one mailbox long before the site runs out of mail to send, so rotating keeps
- * verification and password-reset mail flowing. Host, port and encryption are shared.
+ * Up to nine SMTP logins on the same provider: noreply, noreply2 … noreply9 and support @freedns.my.
+ * These accounts send the management stream and act as a fallback if BillionMail is unavailable; the
+ * support@freedns.my mailbox is tried first, the rest remain as fallbacks. Host, port and encryption are
+ * shared.
  */
 
 require dirname(__DIR__) . '/inc/bootstrap.php';
@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 set_setting('smtp_pass_' . $n, (string)$_POST['smtp_pass_' . $n]);
             }
         }
-        set_setting('mail_from', trim((string)($_POST['mail_from'] ?? '')));
+        set_setting('mail_mgmt_from', trim((string)($_POST['mail_mgmt_from'] ?? '')));
 
         log_action('mail_accounts_saved', 'mail', null, 'sending mailboxes updated');
         flash($L('Saved. Empty password fields were left unchanged.', '已保存。密码留空的不会覆盖原值。'), 'ok');
@@ -98,11 +98,11 @@ page_header($L('Sending mailboxes', '发信邮箱'));
 
 <p class="small">
   <?= h($L(
-      'Up to three SMTP logins on the same provider. Every mail goes out through the next account in '
-      . 'rotation, so a provider throttling one mailbox does not stop verification or password-reset mail. '
-      . 'If one account fails, the next is tried before the message is dropped.',
-      '最多三个 SMTP 账号（同一家服务商）。每封信按顺序轮换发送，避免单个邮箱被限流导致验证码/找回密码发不出去。'
-      . '某个账号失败时会自动换下一个再试。'
+      'These Aliyun mailboxes send management mail and remain as a fallback. The support mailbox is tried '
+      . 'first; if one account fails, the next is tried before the message is dropped. Transactional mail '
+      . '(verification, password reset, domain/record notices) now goes through BillionMail on the Mail page.',
+      '这里的阿里企业邮箱负责管理沟通，并在 BillionMail 不可用时兜底。优先使用 support 邮箱；某个账号失败时会自动换下一个再试。'
+      . '验证码、找回密码、域名/记录通知等事务邮件已改为通过 Mail 页面的 BillionMail 发送。'
   )) ?>
 </p>
 
@@ -137,8 +137,8 @@ page_header($L('Sending mailboxes', '发信邮箱'));
     <input type="text" id="smtp_timeout" name="smtp_timeout" maxlength="2" style="width:3em" value="<?= h((string)setting('smtp_timeout', '15')) ?>">
   </p>
   <p>
-    <label for="mail_from"><?= h($L('From address (optional; blank = the authenticated mailbox)', '发件地址（可空 = 用当前登录的邮箱）')) ?></label>
-    <input type="text" id="mail_from" name="mail_from" maxlength="190" value="<?= h((string)setting('mail_from', '')) ?>">
+<label for="mail_mgmt_from"><?= h($L('Management From address (usually support@freedns.my)', '管理邮件发件地址（通常是 support@freedns.my）')) ?></label>
+<input type="text" id="mail_mgmt_from" name="mail_mgmt_from" maxlength="190" value="<?= h((string)setting('mail_mgmt_from', 'support@freedns.my')) ?>">
   </p>
 
   <h2><?= h($L('Accounts', '账号')) ?></h2>
